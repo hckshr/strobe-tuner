@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08090b">
+<meta name="description" content="A Peterson-style strobe guitar tuner that runs in your browser. Circular strobe wheel, sweetened tunings, A4 calibration, capo and drop.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Strobe Tuner">
+<title>/*APP_NAME*/</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%2308090b'/%3E%3Ccircle cx='50' cy='50' r='40' fill='none' stroke='%23ffb000' stroke-width='7' stroke-dasharray='12 8'/%3E%3Ccircle cx='50' cy='50' r='25' fill='none' stroke='%23ffb000' stroke-width='6' stroke-dasharray='8 6'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body data-theme="amber">
+<main>
+  <header>
+    <h1>Strobe <span>Tuner</span></h1>
+    <button id="status" class="pill" type="button" aria-live="polite"><i></i><span id="stText">Mic off</span></button>
+  </header>
+
+  <section class="stage" id="stage">
+    <div class="wheel" id="wheel">
+      <canvas id="cv" aria-label="Strobe display"></canvas>
+      <div class="readout" id="readout" aria-hidden="false">
+        <div class="dir" id="dir">&nbsp;</div>
+        <div class="note"><span id="noteName">–</span><sup id="noteOct"></sup></div>
+        <div class="cents" id="cents">–</div>
+        <div class="hz" id="hz">&nbsp;</div>
+      </div>
+      <div class="lock" id="lock" aria-hidden="true">IN TUNE</div>
+      <div class="startwrap" id="startwrap">
+        <button id="startBtn" class="start" type="button"><b>Tap to start</b><small>then play a string</small></button>
+        <button id="startTone" class="link" type="button">or try the test tone</button>
+      </div>
+    </div>
+    <div class="strings" id="strings" aria-label="Strings"></div>
+    <div class="offsetNote" id="offsetNote">&nbsp;</div>
+    <div class="meter" title="Input level"><i id="lvl"></i><b id="gateMark"></b></div>
+    <div id="msg" class="msg hide" role="alert"></div>
+    <div id="sr" class="sr" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="card">
+      <h2>Tuning</h2>
+      <div class="chips" id="presets" role="radiogroup" aria-label="Tuning mode"></div>
+      <p class="hint" id="presetDesc"></p>
+    </div>
+
+    <div class="card two">
+      <div>
+        <h2>A4 reference</h2>
+        <div class="step">
+          <button class="btn" id="a4m" type="button" aria-label="Lower A4 by 0.1 Hz">−</button>
+          <div class="val"><b id="a4v">440.0</b><small>Hz</small></div>
+          <button class="btn" id="a4p" type="button" aria-label="Raise A4 by 0.1 Hz">+</button>
+        </div>
+        <input id="a4s" type="range" min="430" max="450" step="0.1" value="440" aria-label="A4 reference frequency">
+        <button class="link sm" id="a4r" type="button">Reset to 440.0</button>
+      </div>
+      <div>
+        <h2>Drop / Capo</h2>
+        <div class="step">
+          <button class="btn" id="trm" type="button" aria-label="Transpose down one semitone">−</button>
+          <div class="val"><b id="trv">0</b><small id="trl">Off</small></div>
+          <button class="btn" id="trp" type="button" aria-label="Transpose up one semitone">+</button>
+        </div>
+        <input id="trs" type="range" min="-6" max="5" step="1" value="0" aria-label="Transpose in semitones">
+        <button class="link sm" id="trr" type="button">Reset to 0</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Display</h2>
+      <div class="row"><label>Strobe</label><div class="seg" id="segMode"><button data-v="wheel" type="button">Wheel</button><button data-v="bar" type="button">Bar</button></div></div>
+      <div class="row color"><label>Color</label><div class="swatches" id="themes">
+        <button data-v="amber" type="button" aria-label="Classic Amber"><i style="background:#ffb000"></i><span>Classic Amber</span></button>
+        <button data-v="blue" type="button" aria-label="Strobo Blue"><i style="background:#3fa9ff"></i><span>Strobo Blue</span></button>
+        <button data-v="emerald" type="button" aria-label="Emerald"><i style="background:#2bf2a0"></i><span>Emerald</span></button>
+        <button data-v="white" type="button" aria-label="High-Contrast White"><i style="background:#ffffff"></i><span>High-Contrast White</span></button>
+      </div></div>
+      <div class="row"><label>Sensitivity</label><div class="seg" id="segSens"><button data-v="low" type="button">Loud only</button><button data-v="normal" type="button">Normal</button><button data-v="high" type="button">Quiet</button></div></div>
+    </div>
+
+    <div class="card" id="toneCard">
+      <h2>Test signal</h2>
+      <p class="hint">Plays a reference note and feeds it straight into the tuner, so you can watch the strobe without a guitar. No microphone needed.</p>
+      <div class="row"><button class="btn wide" id="toneBtn" type="button">▶ Play test tone</button>
+        <select id="toneNote" aria-label="Test note"></select></div>
+      <div class="row"><label>Sound</label><div class="seg" id="segWave"><button data-v="pure" type="button">Pure</button><button data-v="guitar" type="button">Guitar-like</button></div></div>
+      <div class="row dt"><label>Detune</label><b id="detV">+10.0¢</b></div>
+      <input id="detS" type="range" min="-50" max="50" step="0.1" value="10" aria-label="Detune in cents">
+      <div class="quick" id="detQ"><button data-v="-10" type="button">−10¢</button><button data-v="-7" type="button">−7¢</button><button data-v="0" type="button">0¢</button><button data-v="7" type="button">+7¢</button><button data-v="10" type="button">+10¢</button></div>
+      <div class="row dt"><label>Volume</label><input id="volS" type="range" min="0" max="1" step="0.01" value="0.25" aria-label="Test tone volume"></div>
+      <p class="hint small">Low notes are quiet on phone speakers. The strobe reads the internal signal, so it still works.</p>
+    </div>
+  </section>
+
+  <p class="foot">Audio never leaves your device. Pitch detection: McLeod Pitch Method with parabolic interpolation and a fundamental refinement, 38 Hz to 1.7 kHz. Sweetened offsets are in cents from equal temperament.</p>
+</main>
+<script>/*JS*/</script>
+</body>
+</html>

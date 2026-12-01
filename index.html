@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08090b">
+<meta name="description" content="A Peterson-style strobe guitar tuner that runs in your browser. Circular strobe wheel, sweetened tunings, A4 calibration, capo and drop.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Strobe Tuner">
+<title>Strobe Tuner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%2308090b'/%3E%3Ccircle cx='50' cy='50' r='40' fill='none' stroke='%23ffb000' stroke-width='7' stroke-dasharray='12 8'/%3E%3Ccircle cx='50' cy='50' r='25' fill='none' stroke='%23ffb000' stroke-width='6' stroke-dasharray='8 6'/%3E%3C/svg%3E">
+<style>:root{--bg:#08090b;--card:#111317;--card2:#181b21;--line:#252932;--tx:#ecebe6;--mut:#8f929b;--acc:#ffb000;--acc2:#ffd470;--accdim:#4a3300;--warn:#ff6b5e;--ok:#6fd39b}
+body[data-theme=blue]{--acc:#3fa9ff;--acc2:#a5d5ff;--accdim:#0d2f4d}
+body[data-theme=emerald]{--acc:#2bf2a0;--acc2:#a4ffd6;--accdim:#0a4a30}
+body[data-theme=white]{--acc:#ffffff;--acc2:#ffffff;--accdim:#4a4a4a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 28px)}
+main{max-width:640px;margin:0 auto;padding:12px 16px}
+header{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 10px}
+h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.3px}
+h1 span{color:var(--acc)}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:var(--mut);margin:0 0 10px;font-weight:600}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+.pill{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:7px 13px;font-size:13px;color:var(--mut)}
+.pill i{width:9px;height:9px;border-radius:50%;background:#444851}
+.pill.on{color:var(--tx)}.pill.on i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.pill.test i{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.pill.err i{background:var(--warn)}
+.stage{margin-bottom:12px}
+.wheel{position:relative;width:100%;max-width:min(100%,64vh);margin:0 auto;aspect-ratio:1/1;container-type:inline-size;border-radius:50%;background:radial-gradient(circle at 50% 42%,#14161b 0,#0a0b0e 70%)}
+.wheel.bar{aspect-ratio:5/4;border-radius:22px;max-width:100%}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.readout{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;font-variant-numeric:tabular-nums}
+.note{font-size:23cqw;font-weight:700;line-height:.9;letter-spacing:-.02em;color:var(--tx);transition:color .15s}
+.note sup{font-size:.28em;font-weight:600;vertical-align:top;position:relative;top:.1em;margin-left:.06em;color:var(--mut);letter-spacing:0}
+.cents{font-size:8.6cqw;font-weight:600;margin-top:1.6cqw;color:var(--acc);letter-spacing:-.01em}
+.hz{font-size:3.8cqw;color:var(--mut);margin-top:1.2cqw;min-height:1.2em}
+.dir{font-size:3.1cqw;letter-spacing:.22em;text-transform:uppercase;color:var(--mut);margin-bottom:1.6cqw;min-height:1.2em;font-weight:600}
+.wheel.bar .note{font-size:20cqw}.wheel.bar .cents{font-size:7.5cqw}.wheel.bar .hz{font-size:3.6cqw}.wheel.bar .dir{font-size:3cqw}
+.wheel.idle .note{color:#3b3e46}.wheel.idle .cents{color:#3b3e46}
+.wheel.locked .note{color:var(--acc2);text-shadow:0 0 28px var(--acc)}
+.wheel.locked .cents{color:var(--acc2)}
+.wheel.locked .dir{color:var(--acc)}
+.lock{position:absolute;left:50%;bottom:12%;transform:translateX(-50%) scale(.9);padding:1.6cqw 4.4cqw;border:2px solid var(--acc);color:var(--acc);border-radius:99px;font-size:3.4cqw;font-weight:700;letter-spacing:.22em;opacity:0;transition:opacity .15s,transform .15s;background:#0008;box-shadow:0 0 22px var(--accdim)}
+.wheel.bar .lock{bottom:auto;top:44%;left:auto;right:5%;transform:scale(.9)}
+.wheel.locked .lock{opacity:1;transform:translateX(-50%) scale(1)}
+.wheel.bar.locked .lock{transform:scale(1)}
+.startwrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqw;background:radial-gradient(circle,#0a0b0ecc 30%,#0a0b0e66 100%);border-radius:inherit;z-index:2}
+.startwrap.hide{display:none}
+.start{width:36cqw;height:36cqw;border-radius:50%;border:0;background:radial-gradient(circle at 50% 35%,#2a2d35,#15171c);box-shadow:0 0 0 .8cqw var(--acc),0 0 5cqw var(--accdim),0 2cqw 6cqw #000a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;color:var(--tx);animation:breathe 2.4s ease-in-out infinite}
+.start b{font-size:4.8cqw;letter-spacing:.3px;color:var(--acc2)}
+.start small{font-size:3.1cqw;color:var(--mut)}
+@keyframes breathe{50%{box-shadow:0 0 0 .8cqw var(--acc),0 0 9cqw var(--accdim),0 2cqw 6cqw #000a}}
+.link{background:none;border:0;color:var(--acc);font-size:14px;padding:8px 10px;text-decoration:underline;text-underline-offset:3px}
+.link.sm{font-size:13px;padding:6px 0 0;color:var(--mut)}
+.strings:empty{display:none}
+.strings{display:flex;justify-content:center;gap:8px;margin:12px 0 4px;min-height:38px;flex-wrap:wrap}
+.strings .s{min-width:46px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--mut);font-size:15px;font-weight:600;text-align:center;line-height:1.1;transition:all .12s}
+.strings .s small{display:block;font-size:10px;font-weight:500;opacity:.8}
+.strings .s.on{border-color:var(--acc);color:var(--acc2);background:var(--accdim);box-shadow:0 0 14px var(--accdim)}
+.offsetNote{text-align:center;font-size:13px;color:var(--mut);min-height:20px}
+.offsetNote b{color:var(--acc2);font-weight:600}
+.meter{height:5px;background:#1b1e25;border-radius:4px;overflow:hidden;margin:8px auto 4px;max-width:300px;position:relative}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2d6b4d,var(--acc));transition:width .05s}
+.meter b{position:absolute;top:0;bottom:0;width:2px;background:#fff7;left:20%}
+.msg{margin:10px auto 0;max-width:460px;padding:12px 14px;border-radius:12px;background:#2a1613;border:1px solid #6b2b24;color:#ffc3bb;font-size:14px}
+.msg b{color:#fff}
+.hide{display:none!important}
+.sr{position:absolute;left:-9999px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.card.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{padding:10px 13px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:14px;font-weight:600}
+.chips button[aria-checked=true]{border-color:var(--acc);background:var(--accdim);color:var(--acc2)}
+.hint{color:var(--mut);font-size:13px;margin:10px 2px 0}
+.hint.small{font-size:12px}
+.step{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.val{text-align:center;line-height:1.1;flex:1}
+.val b{font-size:26px;font-variant-numeric:tabular-nums}
+.val small{display:block;font-size:12px;color:var(--mut);margin-top:2px}
+.btn{min-width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card2);font-size:22px;font-weight:600;padding:0 14px}
+.btn:active{background:var(--accdim)}
+.btn.wide{flex:1;font-size:15px;height:46px}
+.btn.on{border-color:var(--acc);background:var(--accdim);color:var(--acc2)}
+input[type=range]{width:100%;margin:12px 0 0;accent-color:var(--acc);height:28px}
+.row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.row label{width:84px;font-size:13px;color:var(--mut);flex:none}
+.row.dt{justify-content:space-between;margin-bottom:0}
+.row.dt b{font-size:18px;color:var(--acc2);font-variant-numeric:tabular-nums}
+.row.dt input{margin:0;flex:1}
+.seg{display:flex;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:3px;flex:1}
+.seg button{flex:1;border:0;background:none;border-radius:9px;padding:9px 6px;font-size:14px;color:var(--mut);font-weight:600}
+.seg button[aria-pressed=true]{background:var(--accdim);color:var(--acc2)}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:1}
+.swatches button{min-width:0;border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mut);font-size:10.5px;font-weight:600;line-height:1.15;text-align:center}
+.swatches i{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 2px #0008 inset}
+.swatches button[aria-pressed=true]{border-color:var(--acc);color:var(--tx)}
+select{flex:1;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card2);padding:0 10px;font-size:15px;max-width:42%}
+.quick{display:flex;gap:6px;margin-top:10px}
+.quick button{flex:1;padding:9px 0;border-radius:10px;border:1px solid var(--line);background:var(--card2);font-size:13px;font-weight:600}
+.quick button:active{background:var(--accdim)}
+.foot{color:#5f626b;font-size:12px;text-align:center;margin:18px 12px}
+@media(min-width:900px){
+  main{max-width:1060px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(340px,.95fr);gap:6px 28px;align-items:start}
+  header{grid-column:1/-1}.foot{grid-column:1/-1}
+  .stage{position:sticky;top:12px}
+  .wheel{max-width:min(100%,72vh)}
+}
+@media(max-width:380px){.card.two{grid-template-columns:1fr}}
+@media(max-width:520px){.row.color{flex-direction:column;align-items:stretch;gap:8px}}
+@media(prefers-reduced-motion:reduce){.start{animation:none}}
+</style>
+</head>
+<body data-theme="amber">
+<main>
+  <header>
+    <h1>Strobe <span>Tuner</span></h1>
+    <button id="status" class="pill" type="button" aria-live="polite"><i></i><span id="stText">Mic off</span></button>
+  </header>
+
+  <section class="stage" id="stage">
+    <div class="wheel" id="wheel">
+      <canvas id="cv" aria-label="Strobe display"></canvas>
+      <div class="readout" id="readout" aria-hidden="false">
+        <div class="dir" id="dir">&nbsp;</div>
+        <div class="note"><span id="noteName">–</span><sup id="noteOct"></sup></div>
+        <div class="cents" id="cents">–</div>
+        <div class="hz" id="hz">&nbsp;</div>
+      </div>
+      <div class="lock" id="lock" aria-hidden="true">IN TUNE</div>
+      <div class="startwrap" id="startwrap">
+        <button id="startBtn" class="start" type="button"><b>Tap to start</b><small>then play a string</small></button>
+        <button id="startTone" class="link" type="button">or try the test tone</button>
+      </div>
+    </div>
+    <div class="strings" id="strings" aria-label="Strings"></div>
+    <div class="offsetNote" id="offsetNote">&nbsp;</div>
+    <div class="meter" title="Input level"><i id="lvl"></i><b id="gateMark"></b></div>
+    <div id="msg" class="msg hide" role="alert"></div>
+    <div id="sr" class="sr" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="card">
+      <h2>Tuning</h2>
+      <div class="chips" id="presets" role="radiogroup" aria-label="Tuning mode"></div>
+      <p class="hint" id="presetDesc"></p>
+    </div>
+
+    <div class="card two">
+      <div>
+        <h2>A4 reference</h2>
+        <div class="step">
+          <button class="btn" id="a4m" type="button" aria-label="Lower A4 by 0.1 Hz">−</button>
+          <div class="val"><b id="a4v">440.0</b><small>Hz</small></div>
+          <button class="btn" id="a4p" type="button" aria-label="Raise A4 by 0.1 Hz">+</button>
+        </div>
+        <input id="a4s" type="range" min="430" max="450" step="0.1" value="440" aria-label="A4 reference frequency">
+        <button class="link sm" id="a4r" type="button">Reset to 440.0</button>
+      </div>
+      <div>
+        <h2>Drop / Capo</h2>
+        <div class="step">
+          <button class="btn" id="trm" type="button" aria-label="Transpose down one semitone">−</button>
+          <div class="val"><b id="trv">0</b><small id="trl">Off</small></div>
+          <button class="btn" id="trp" type="button" aria-label="Transpose up one semitone">+</button>
+        </div>
+        <input id="trs" type="range" min="-6" max="5" step="1" value="0" aria-label="Transpose in semitones">
+        <button class="link sm" id="trr" type="button">Reset to 0</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Display</h2>
+      <div class="row"><label>Strobe</label><div class="seg" id="segMode"><button data-v="wheel" type="button">Wheel</button><button data-v="bar" type="button">Bar</button></div></div>
+      <div class="row color"><label>Color</label><div class="swatches" id="themes">
+        <button data-v="amber" type="button" aria-label="Classic Amber"><i style="background:#ffb000"></i><span>Classic Amber</span></button>
+        <button data-v="blue" type="button" aria-label="Strobo Blue"><i style="background:#3fa9ff"></i><span>Strobo Blue</span></button>
+        <button data-v="emerald" type="button" aria-label="Emerald"><i style="background:#2bf2a0"></i><span>Emerald</span></button>
+        <button data-v="white" type="button" aria-label="High-Contrast White"><i style="background:#ffffff"></i><span>High-Contrast White</span></button>
+      </div></div>
+      <div class="row"><label>Sensitivity</label><div class="seg" id="segSens"><button data-v="low" type="button">Loud only</button><button data-v="normal" type="button">Normal</button><button data-v="high" type="button">Quiet</button></div></div>
+    </div>
+
+    <div class="card" id="toneCard">
+      <h2>Test signal</h2>
+      <p class="hint">Plays a reference note and feeds it straight into the tuner, so you can watch the strobe without a guitar. No microphone needed.</p>
+      <div class="row"><button class="btn wide" id="toneBtn" type="button">▶ Play test tone</button>
+        <select id="toneNote" aria-label="Test note"></select></div>
+      <div class="row"><label>Sound</label><div class="seg" id="segWave"><button data-v="pure" type="button">Pure</button><button data-v="guitar" type="button">Guitar-like</button></div></div>
+      <div class="row dt"><label>Detune</label><b id="detV">+10.0¢</b></div>
+      <input id="detS" type="range" min="-50" max="50" step="0.1" value="10" aria-label="Detune in cents">
+      <div class="quick" id="detQ"><button data-v="-10" type="button">−10¢</button><button data-v="-7" type="button">−7¢</button><button data-v="0" type="button">0¢</button><button data-v="7" type="button">+7¢</button><button data-v="10" type="button">+10¢</button></div>
+      <div class="row dt"><label>Volume</label><input id="volS" type="range" min="0" max="1" step="0.01" value="0.25" aria-label="Test tone volume"></div>
+      <p class="hint small">Low notes are quiet on phone speakers. The strobe reads the internal signal, so it still works.</p>
+    </div>
+  </section>
+
+  <p class="foot">Audio never leaves your device. Pitch detection: McLeod Pitch Method with parabolic interpolation and a fundamental refinement, 38 Hz to 1.7 kHz. Sweetened offsets are in cents from equal temperament.</p>
+</main>
+<script>const APP_CONFIG = { name: "Strobe Tuner", version: "1.0.0" };
+
+;
+// Pitch detection: McLeod Pitch Method (normalized square difference via FFT autocorrelation)
+// + parabolic peak interpolation + a sinusoidal refinement of the fundamental for sub-cent precision.
+const FFT_PLANS = new Map();
+function fftPlan(n) {
+  let p = FFT_PLANS.get(n);
+  if (p) return p;
+  const levels = Math.round(Math.log2(n));
+  const rev = new Uint32Array(n);
+  for (let i = 0; i < n; i++) { let r = 0, x = i; for (let b = 0; b < levels; b++) { r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+  const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+  for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
+  p = { n, rev, cos, sin, re: new Float64Array(n), im: new Float64Array(n) };
+  FFT_PLANS.set(n, p);
+  return p;
+}
+function fftInPlace(re, im, plan, inverse) {
+  const { n, rev, cos, sin } = plan;
+  for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let size = 2; size <= n; size <<= 1) {
+    const half = size >> 1, step = n / size;
+    for (let i = 0; i < n; i += size) {
+      for (let j = i, k = 0; j < i + half; j++, k += step) {
+        const wr = cos[k], wi = inverse ? sin[k] : -sin[k], l = j + half;
+        const tr = re[l] * wr - im[l] * wi, ti = re[l] * wi + im[l] * wr;
+        re[l] = re[j] - tr; im[l] = im[j] - ti; re[j] += tr; im[j] += ti;
+      }
+    }
+  }
+}
+const HANN = new Map();
+function hann(n) {
+  let w = HANN.get(n);
+  if (!w) { w = new Float64Array(n); for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)); HANN.set(n, w); }
+  return w;
+}
+
+// Refine the fundamental: maximise the Hann-windowed DFT power in +/-0.8% around f0 (golden-section search).
+// Returns null when the fundamental is too weak/ambiguous, so the caller keeps the MPM estimate.
+function refineSinusoid(x, fs, f0) {
+  const N = x.length, w = hann(N);
+  let wsum = 0, msw = 0;
+  for (let i = 0; i < N; i++) { wsum += w[i]; msw += w[i] * x[i] * x[i]; }
+  msw /= wsum;
+  const power = (f) => {
+    const om = 2 * Math.PI * f / fs, cr = Math.cos(om), ci = Math.sin(om);
+    let pr = 1, pi = 0, sr = 0, si = 0;
+    for (let n = 0; n < N; n++) {
+      const v = x[n] * w[n];
+      sr += v * pr; si -= v * pi;
+      const t = pr * cr - pi * ci; pi = pr * ci + pi * cr; pr = t;
+    }
+    return sr * sr + si * si;
+  };
+  let lo = f0 * 0.992, hi = f0 * 1.008;
+  const g = 0.6180339887498949;
+  let c = hi - g * (hi - lo), d = lo + g * (hi - lo), pc = power(c), pd = power(d);
+  for (let it = 0; it < 20; it++) {
+    if (pc > pd) { hi = d; d = c; pd = pc; c = hi - g * (hi - lo); pc = power(c); }
+    else { lo = c; c = d; pc = pd; d = lo + g * (hi - lo); pd = power(d); }
+  }
+  const f = (lo + hi) / 2;
+  if (f < f0 * 0.9925 || f > f0 * 1.0075) return null; // pinned to the edge: no real peak
+  const a = 2 * Math.sqrt(power(f)) / wsum;
+  const ratio = (a * a / 2) / (msw || 1e-30);
+  if (!(ratio >= 0.05)) return null;
+  return { freq: f, ratio };
+}
+class PitchDetector {
+  constructor(sampleRate, opts = {}) {
+    this.fs = sampleRate;
+    this.minFreq = opts.minFreq || 38;
+    this.maxFreq = opts.maxFreq || 1700;
+    this.gate = opts.gate == null ? 0.004 : opts.gate;     // RMS noise gate (full scale = 1.0)
+    this.clarityMin = opts.clarityMin || 0.8;
+    this.k = opts.k || 0.92;                                 // MPM peak-choice constant
+    this.refine = opts.refine !== false;
+    this.n1 = 2 ** Math.ceil(Math.log2(sampleRate * 0.07));  // 4096 at 44.1/48 kHz
+    this.n2 = this.n1 * 2;                                   // longer window for the lowest strings
+    this.bufferSize = this.n2;
+    this.lastRms = 0;
+  }
+  detect(buf) {
+    if (buf.length < this.n1) return null;
+    let r = this._run(buf.subarray(buf.length - this.n1));
+    if (buf.length >= this.n2 && (!r || r.freq < 95)) {
+      const r2 = this._run(buf.subarray(buf.length - this.n2));
+      if (r2) r = r2;
+    }
+    return r;
+  }
+  _run(x) {
+    const N = x.length, fs = this.fs;
+    let mean = 0; for (let i = 0; i < N; i++) mean += x[i]; mean /= N;
+    const xs = new Float64Array(N); let e = 0;
+    for (let i = 0; i < N; i++) { const v = x[i] - mean; xs[i] = v; e += v * v; }
+    const rms = Math.sqrt(e / N);
+    this.lastRms = rms;
+    if (!(rms >= this.gate)) return null;
+    const M = 2 * N, plan = fftPlan(M), re = plan.re, im = plan.im;
+    re.fill(0); im.fill(0); re.set(xs);
+    fftInPlace(re, im, plan, false);
+    for (let i = 0; i < M; i++) { re[i] = re[i] * re[i] + im[i] * im[i]; im[i] = 0; }
+    fftInPlace(re, im, plan, true);
+    const tauMax = Math.min(Math.floor(fs / this.minFreq) + 2, N - 3);
+    const tauMin = Math.max(2, Math.floor(fs / this.maxFreq) - 1);
+    const nsdf = new Float64Array(tauMax + 2);
+    let m = 2 * e;
+    nsdf[0] = 1;
+    for (let t = 1; t < nsdf.length; t++) {
+      m -= xs[t - 1] * xs[t - 1] + xs[N - t] * xs[N - t];
+      nsdf[t] = m > 1e-12 ? 2 * (re[t] / M) / m : 0;
+    }
+    // positive lobes after the first zero crossing; keep each lobe's maximum
+    let pos = 1;
+    while (pos < tauMax && nsdf[pos] > 0) pos++;
+    const peaks = [];
+    let bi = -1, bv = 0;
+    for (; pos <= tauMax; pos++) {
+      const v = nsdf[pos];
+      if (v > 0) { if (v > bv) { bv = v; bi = pos; } }
+      else if (bi > 0) { if (bi >= tauMin) peaks.push(bi); bi = -1; bv = 0; }
+    }
+    if (bi > 0 && bi >= tauMin && bi < tauMax) peaks.push(bi);
+    if (!peaks.length) return null;
+    let hi = 0; for (const p of peaks) if (nsdf[p] > hi) hi = nsdf[p];
+    const thr = this.k * hi;
+    let pk = peaks[0];
+    for (const p of peaks) if (nsdf[p] >= thr) { pk = p; break; }
+    const a = nsdf[pk - 1], b = nsdf[pk], c = nsdf[pk + 1];
+    const den = a - 2 * b + c;
+    const delta = den !== 0 ? 0.5 * (a - c) / den : 0;
+    const clarity = b - 0.25 * (a - c) * delta;
+    if (clarity < this.clarityMin) return null;
+    let freq = fs / (pk + delta), refined = false;
+    if (this.refine) {
+      const r = refineSinusoid(xs, fs, freq);
+      if (r) { freq = r.freq; refined = true; }
+    }
+    return { freq, clarity: Math.min(1, clarity), rms, refined };
+  }
+}
+
+;
+// Smooths raw detections: median + adaptive EMA in the log-frequency domain, short hold after dropouts,
+// instant re-lock on a new note.
+class Tracker {
+  constructor(opts = {}) {
+    this.holdMs = opts.holdMs == null ? 450 : opts.holdMs;
+    this.clarityMin = opts.clarityMin || 0.85;
+    this.reset();
+  }
+  reset() { this.hist = []; this.s = null; this.lastSeen = -1e9; this.since = null; }
+  // det: {freq, clarity} | null ; nowMs: timestamp
+  update(det, nowMs) {
+    if (det && det.freq > 0 && det.clarity >= this.clarityMin) {
+      const lf = Math.log2(det.freq);
+      if (this.s !== null && Math.abs(1200 * (lf - this.s)) > 60) { this.hist = []; this.s = null; }
+      this.hist.push(lf); if (this.hist.length > 5) this.hist.shift();
+      const sorted = this.hist.slice().sort((a, b) => a - b);
+      const med = sorted[sorted.length >> 1];
+      if (this.s === null) { this.s = lf; this.since = nowMs; }
+      else if (this.hist.length < 5) this.s = med; // settle on the median first, so one ragged onset window can't anchor the reading
+      else {
+        const dc = Math.abs(1200 * (med - this.s));
+        const alpha = dc < 2 ? 0.12 : dc < 8 ? 0.22 : 0.45;
+        this.s += alpha * (med - this.s);
+      }
+      this.lastSeen = nowMs;
+      return { active: true, held: false, freq: 2 ** this.s, since: this.since };
+    }
+    if (this.s !== null && nowMs - this.lastSeen < this.holdMs) {
+      return { active: true, held: true, freq: 2 ** this.s, since: this.since };
+    }
+    this.reset();
+    return { active: false, held: false, freq: 0, since: null };
+  }
+}
+
+;
+// Note naming, A4 calibration, transpose (capo / drop) and sweetened-tuning offsets.
+const NAMES_SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+const NAMES_FLAT = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+
+// Offsets are cents from equal temperament, keyed by written pitch class (0 = C ... 11 = B), applied in every octave.
+// GTR / DADGAD values match the Peterson StroboFlip offsets; Bass is the measured Peterson bass sweetener (E1 -4.3, A1 -1.6, D2 -1.6, G2 -0.8).
+const PRESETS = [
+  { id: "chromatic", name: "Chromatic (Equal)", short: "Equal", strings: null, offsets: {}, flats: false,
+    desc: "Equal temperament, any note. No offsets." },
+  { id: "gtr", name: "GTR Sweetened", short: "GTR", strings: [40, 45, 50, 55, 59, 64], offsets: { 4: -2.3, 11: -2.1, 7: -0.4 }, flats: false,
+    desc: "Standard EADGBE with Peterson-style GTR offsets: E −2.3¢, B −2.1¢, G −0.4¢, A and D 0.0¢." },
+  { id: "dropd", name: "Drop D", short: "Drop D", strings: [38, 45, 50, 55, 59, 64], offsets: {}, flats: false,
+    desc: "D A D G B E, equal temperament." },
+  { id: "eb", name: "Half-Step Down (Eb)", short: "E♭", strings: [39, 44, 49, 54, 58, 63], offsets: {}, flats: true,
+    desc: "E♭ A♭ D♭ G♭ B♭ E♭, equal temperament." },
+  { id: "dadgad", name: "DADGAD", short: "DADGAD", strings: [38, 45, 50, 55, 57, 62], offsets: { 2: -0.6, 7: -1.2, 9: 1.1 }, flats: false,
+    desc: "D A D G A D with Peterson-style DADGAD offsets: D −0.6¢, G −1.2¢, A +1.1¢." },
+  { id: "openg", name: "Open G", short: "Open G", strings: [38, 43, 50, 55, 59, 62], offsets: {}, flats: false,
+    desc: "D G D G B D, equal temperament." },
+  { id: "bass", name: "Bass", short: "Bass", strings: [28, 33, 38, 43], offsets: { 4: -4.3, 9: -1.6, 2: -1.6, 7: -0.8 }, flats: false,
+    desc: "4-string bass E A D G with measured Peterson bass offsets: E −4.3¢, A −1.6¢, D −1.6¢, G −0.8¢." },
+];
+const A4_MIN = 430, A4_MAX = 450, A4_DEFAULT = 440;
+const TRANSPOSE_MIN = -6, TRANSPOSE_MAX = 5;
+function presetById(id) { return PRESETS.find((p) => p.id === id) || PRESETS[0]; }
+function noteFreq(midi, a4 = A4_DEFAULT) { return a4 * Math.pow(2, (midi - 69) / 12); }
+function centsBetween(f, ref) { return 1200 * Math.log2(f / ref); }
+function noteName(midi, flats) {
+  const pc = ((midi % 12) + 12) % 12;
+  return { name: (flats ? NAMES_FLAT : NAMES_SHARP)[pc], octave: Math.floor(midi / 12) - 1 };
+}
+function offsetFor(preset, writtenMidi) {
+  const pc = ((writtenMidi % 12) + 12) % 12;
+  return preset.offsets[pc] || 0;
+}
+function transposeLabel(t) {
+  if (t === 0) return "Off";
+  if (t > 0) return "Capo " + t;
+  return t === -1 ? "Drop ♭1 (half step)" : "Drop ♭" + (-t);
+}
+
+// Analyse a detected frequency against a tuning.
+//  cfg: { preset (object or id), a4, transpose }
+// Written note = sounding note - transpose (capo/drop renames the pitches, like Peterson's DROP/KEY).
+// Returns { name, octave, midi (written), soundMidi, cents (vs target incl. offset), targetHz, offset, stringIndex, stringNumber }
+function analyzeFrequency(freq, cfg) {
+  const preset = typeof cfg.preset === "string" ? presetById(cfg.preset) : cfg.preset || PRESETS[0];
+  const a4 = cfg.a4 || A4_DEFAULT, t = cfg.transpose || 0;
+  const targetFor = (soundMidi) => {
+    const off = offsetFor(preset, soundMidi - t);
+    return { off, hz: noteFreq(soundMidi, a4) * Math.pow(2, off / 1200) };
+  };
+  const make = (soundMidi, stringIndex) => {
+    const tg = targetFor(soundMidi), w = soundMidi - t, nm = noteName(w, preset.flats);
+    return {
+      name: nm.name, octave: nm.octave, midi: w, soundMidi, cents: centsBetween(freq, tg.hz), targetHz: tg.hz,
+      offset: tg.off, stringIndex, stringNumber: stringIndex == null ? null : preset.strings.length - stringIndex,
+    };
+  };
+  if (preset.strings) {
+    let best = null;
+    preset.strings.forEach((s, idx) => {
+      for (let k = -3; k <= 3; k++) {
+        const sm = s + t + 12 * k, c = Math.abs(centsBetween(freq, targetFor(sm).hz)), score = c + Math.abs(k) * 0.001; // ties go to the string's own octave
+        if (!best || score < best.score) best = { c, score, sm, idx };
+      }
+    });
+    if (best && best.c <= 80) return make(best.sm, best.idx);
+  }
+  const approx = Math.round(69 + 12 * Math.log2(freq / a4));
+  let bestM = approx, bestC = Infinity;
+  for (let m = approx - 1; m <= approx + 1; m++) {
+    const c = Math.abs(centsBetween(freq, targetFor(m).hz));
+    if (c < bestC) { bestC = c; bestM = m; }
+  }
+  return make(bestM, null);
+}
+
+;
+// Strobe geometry. Each ring drifts at a speed proportional to the cents error:
+// positive (sharp) = clockwise, negative (flat) = counter-clockwise, zero = standing still.
+// Outer rings are the "higher octave" rings: same pattern, faster drift, so they resolve smaller errors.
+const RINGS = [
+  { mult: 1, bands: 10 },
+  { mult: 2, bands: 16 },
+  { mult: 4, bands: 24 },
+  { mult: 8, bands: 36 },
+];
+const DEG_PER_CENT = 2.4; // degrees per second per cent, for the 1x ring
+function ringSpeed(cents, ring) {
+  const period = 360 / ring.bands;
+  const maxSpeed = 0.45 * period * 60; // stay under half a band per 60 fps frame so the direction never flips visually
+  const s = DEG_PER_CENT * ring.mult * cents;
+  return Math.max(-maxSpeed, Math.min(maxSpeed, s));
+}
+function advancePhases(phases, cents, dt) {
+  for (let i = 0; i < RINGS.length; i++) {
+    phases[i] = (phases[i] + ringSpeed(cents, RINGS[i]) * dt) % 360;
+    if (phases[i] < 0) phases[i] += 360;
+  }
+  return phases;
+}
+
+;
+// Web Audio engine: microphone (raw, no processing), optional internal test-tone generator, one analyser.
+class TunerEngine {
+  constructor() {
+    this.ctx = null; this.analyser = null; this.bus = null; this.stream = null; this.micSrc = null; this.micGain = null;
+    this.osc = null; this.toneGain = null; this.toneSend = null; this.toneOn = false; this.buf = null; this.wave = "pure";
+  }
+  get micActive() { return !!(this.stream && this.stream.getAudioTracks().some((t) => t.readyState === "live")); }
+  ensureContext(minBuffer) {
+    if (this.ctx) return this.ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw Object.assign(new Error("Web Audio is not supported in this browser."), { name: "NoWebAudio" });
+    this.ctx = new AC({ latencyHint: "interactive" });
+    const c = this.ctx;
+    this.bus = c.createGain();
+    this.analyser = c.createAnalyser();
+    this.analyser.fftSize = 2 ** Math.ceil(Math.log2(Math.max(minBuffer || 8192, 2048)));
+    this.analyser.smoothingTimeConstant = 0;
+    this.buf = new Float32Array(this.analyser.fftSize);
+    this.bus.connect(this.analyser);
+    const sink = c.createGain(); sink.gain.value = 0; // keeps the analyser pulled on every browser (Safari)
+    this.analyser.connect(sink); sink.connect(c.destination);
+    return c;
+  }
+  // Must run inside the tap handler so iOS Safari unlocks audio.
+  async unlock(minBuffer) {
+    const c = this.ensureContext(minBuffer);
+    try { const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) {}
+    if (c.state !== "running") { try { await c.resume(); } catch (e) {} }
+    return c;
+  }
+  async startMic() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw Object.assign(new Error("Microphone access needs a secure (https) page and a modern browser."), { name: "NoMediaDevices" });
+    }
+    if (this.micActive) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      video: false,
+    });
+    this.stream = stream;
+    const c = this.ctx;
+    this.micSrc = c.createMediaStreamSource(stream);
+    this.micGain = c.createGain();
+    this.micGain.gain.value = this.toneOn ? 0 : 1;
+    this.micSrc.connect(this.micGain); this.micGain.connect(this.bus);
+    stream.getAudioTracks().forEach((t) => t.addEventListener("ended", () => { this.stopMic(); if (this.onMicEnded) this.onMicEnded(); }));
+  }
+  stopMic() {
+    if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+    try { if (this.micSrc) this.micSrc.disconnect(); if (this.micGain) this.micGain.disconnect(); } catch (e) {}
+    this.stream = null; this.micSrc = null; this.micGain = null;
+  }
+  _periodicWave() {
+    const imag = new Float32Array([0, 1, 0.62, 0.42, 0.3, 0.2, 0.14, 0.1, 0.07, 0.05]);
+    return this.ctx.createPeriodicWave(new Float32Array(imag.length), imag);
+  }
+  // Starts or retunes the reference tone. freq in Hz. The analyser hears it directly (no speaker round-trip needed).
+  setTone(freq, wave, volume) {
+    const c = this.ctx, now = c.currentTime;
+    this.wave = wave;
+    if (!this.osc) {
+      this.osc = c.createOscillator();
+      this.toneGain = c.createGain(); this.toneGain.gain.value = 0;
+      this.toneSend = c.createGain(); this.toneSend.gain.value = 0.3;
+      this.osc.connect(this.toneGain); this.osc.connect(this.toneSend);
+      this.toneGain.connect(c.destination); this.toneSend.connect(this.bus);
+      this.osc.start();
+    }
+    if (wave === "guitar") this.osc.setPeriodicWave(this._periodicWave()); else this.osc.type = "sine";
+    this.osc.frequency.setTargetAtTime(freq, now, 0.008);
+    this.toneGain.gain.setTargetAtTime(volume, now, 0.03);
+    this.toneSend.gain.setTargetAtTime(wave === "guitar" ? 0.18 : 0.3, now, 0.03);
+    this.toneOn = true;
+    if (this.micGain) this.micGain.gain.setTargetAtTime(0, now, 0.02);
+  }
+  setToneVolume(v) { if (this.toneGain && this.toneOn) this.toneGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03); }
+  stopTone() {
+    this.toneOn = false;
+    if (this.osc) {
+      const o = this.osc, g = this.toneGain, s = this.toneSend, t = this.ctx.currentTime;
+      g.gain.setTargetAtTime(0, t, 0.02); s.gain.setTargetAtTime(0, t, 0.02);
+      setTimeout(() => { try { o.stop(); o.disconnect(); g.disconnect(); s.disconnect(); } catch (e) {} }, 200);
+      this.osc = null; this.toneGain = null; this.toneSend = null;
+    }
+    if (this.micGain) this.micGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.02);
+  }
+  read() { if (!this.analyser) return null; this.analyser.getFloatTimeDomainData(this.buf); return this.buf; }
+}
+
+;
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const MINUS = "−";
+  const GATES = { low: 0.012, normal: 0.004, high: 0.0015 };
+  const THEMES = ["amber", "blue", "emerald", "white"];
+  const DEFAULTS = { preset: "chromatic", a4: 440, transpose: 0, theme: "amber", mode: "wheel", sens: "normal", wave: "pure", toneMidi: 40, detune: 10, vol: 0.25 };
+  let S = Object.assign({}, DEFAULTS);
+  try { Object.assign(S, JSON.parse(localStorage.getItem("strobe-tuner") || "{}")); } catch (e) {}
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  S.a4 = clamp(Number(S.a4) || 440, A4_MIN, A4_MAX); S.transpose = clamp(Math.round(Number(S.transpose) || 0), TRANSPOSE_MIN, TRANSPOSE_MAX);
+  if (!THEMES.includes(S.theme)) S.theme = "amber";
+  if (!PRESETS.some((p) => p.id === S.preset)) S.preset = "chromatic";
+  const save = () => { try { localStorage.setItem("strobe-tuner", JSON.stringify(S)); } catch (e) {} };
+
+  const engine = new TunerEngine();
+  let detector = null, tracker = new Tracker();
+  const cv = $("cv"), g = cv.getContext("2d"), wheel = $("wheel");
+  const phases = [0, 0, 0, 0];
+  let info = null, tracking = { active: false }, locked = false, lockCand = null, lastDetect = 0, lastT = 0, lastRms = 0, dpr = 1, W = 0, H = 0;
+  let colors = { acc: "#ffb000", acc2: "#ffd470", dim: "#4a3300" };
+  const cache = {};
+  const setText = (id, v) => { if (cache[id] !== v) { cache[id] = v; $(id).textContent = v; } };
+  const fmtC = (c) => (c > 0.049 ? "+" : c < -0.049 ? MINUS : "") + Math.abs(c).toFixed(1) + "¢";
+  const fmtOff = (c) => (c > 0 ? "+" : c < 0 ? MINUS : "") + Math.abs(c).toFixed(1) + "¢";
+  const cfg = () => ({ preset: S.preset, a4: S.a4, transpose: S.transpose });
+  const preset = () => presetById(S.preset);
+
+  // ---------- controls ----------
+  function applyTheme() {
+    document.body.dataset.theme = S.theme;
+    const cs = getComputedStyle(document.body);
+    colors = { acc: cs.getPropertyValue("--acc").trim(), acc2: cs.getPropertyValue("--acc2").trim(), dim: cs.getPropertyValue("--accdim").trim() };
+    document.querySelector('meta[name=theme-color]').setAttribute("content", "#08090b");
+    document.querySelectorAll("#themes button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === S.theme)));
+  }
+  function seg(idSeg, key, after) {
+    const el = $(idSeg);
+    const sync = () => el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(String(S[key]) === b.dataset.v)));
+    el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S[key] = b.dataset.v; sync(); save(); if (after) after(); });
+    sync();
+  }
+  function renderPresets() {
+    const box = $("presets"); box.innerHTML = "";
+    PRESETS.forEach((p) => {
+      const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "radio"); b.textContent = p.name;
+      b.setAttribute("aria-checked", String(p.id === S.preset));
+      b.onclick = () => { S.preset = p.id; save(); renderPresets(); renderStrings(); tracker.reset(); };
+      box.appendChild(b);
+    });
+    $("presetDesc").textContent = preset().desc;
+  }
+  function renderStrings() {
+    const box = $("strings"); box.innerHTML = ""; const p = preset();
+    if (!p.strings) return;
+    p.strings.forEach((m, i) => {
+      const n = noteName(m, p.flats), d = document.createElement("div");
+      d.className = "s"; d.dataset.i = i; d.innerHTML = n.name + "<small>" + (p.strings.length - i) + " · " + n.name + n.octave + "</small>";
+      box.appendChild(d);
+    });
+    cache.strOn = null;
+  }
+  function renderA4() { setText("a4v", S.a4.toFixed(1)); $("a4s").value = S.a4; renderOffsetNote(); }
+  function renderTranspose() { setText("trv", (S.transpose > 0 ? "+" : S.transpose < 0 ? MINUS : "") + Math.abs(S.transpose)); setText("trl", transposeLabel(S.transpose)); $("trs").value = S.transpose; renderOffsetNote(); }
+  function setA4(v) { S.a4 = clamp(Math.round(v * 10) / 10, A4_MIN, A4_MAX); save(); renderA4(); updateTone(); }
+  function setTranspose(v) { S.transpose = clamp(Math.round(v), TRANSPOSE_MIN, TRANSPOSE_MAX); save(); renderTranspose(); tracker.reset(); }
+  function stepHold(btn, fn) { // tap to step, hold to repeat
+    let t = null, iv = null;
+    const stop = () => { clearTimeout(t); clearInterval(iv); };
+    btn.addEventListener("pointerdown", (e) => { e.preventDefault(); fn(); t = setTimeout(() => { iv = setInterval(fn, 70); }, 380); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, stop));
+  }
+  stepHold($("a4m"), () => setA4(S.a4 - 0.1)); stepHold($("a4p"), () => setA4(S.a4 + 0.1));
+  $("a4s").addEventListener("input", (e) => setA4(parseFloat(e.target.value))); $("a4r").onclick = () => setA4(440);
+  $("trm").onclick = () => setTranspose(S.transpose - 1); $("trp").onclick = () => setTranspose(S.transpose + 1);
+  $("trs").addEventListener("input", (e) => setTranspose(parseFloat(e.target.value))); $("trr").onclick = () => setTranspose(0);
+  $("themes").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.theme = b.dataset.v; save(); applyTheme(); });
+  seg("segMode", "mode", () => layoutMode());
+  seg("segSens", "sens", () => { if (detector) detector.gate = GATES[S.sens]; placeGate(); });
+  seg("segWave", "wave", () => updateTone());
+  function layoutMode() { wheel.classList.toggle("bar", S.mode === "bar"); resize(true); }
+  function placeGate() { const db = 20 * Math.log10(GATES[S.sens]); $("gateMark").style.left = clamp((db + 60) / 54, 0, 1) * 100 + "%"; }
+
+  // ---------- test signal ----------
+  const sel = $("toneNote");
+  for (let m = 28; m <= 88; m++) { const n = noteName(m, false), o = document.createElement("option"); o.value = m; o.textContent = n.name + n.octave; sel.appendChild(o); }
+  sel.value = S.toneMidi; S.detune = clamp(Number(S.detune), -50, 50); S.vol = clamp(Number(S.vol), 0, 1);
+  const toneFreq = () => noteFreq(S.toneMidi, S.a4) * Math.pow(2, S.detune / 1200);
+  function renderDetune() { setText("detV", fmtOff(S.detune)); $("detS").value = S.detune; }
+  function updateTone() { if (engine.toneOn) engine.setTone(toneFreq(), S.wave, S.vol); renderToneBtn(); }
+  function renderToneBtn() { const b = $("toneBtn"); b.textContent = engine.toneOn ? "■ Stop test tone" : "▶ Play test tone"; b.classList.toggle("on", engine.toneOn); }
+  sel.addEventListener("change", () => { S.toneMidi = Number(sel.value); save(); updateTone(); });
+  $("detS").addEventListener("input", (e) => { S.detune = parseFloat(e.target.value); save(); renderDetune(); updateTone(); });
+  $("detQ").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.detune = parseFloat(b.dataset.v); save(); renderDetune(); updateTone(); });
+  $("volS").value = S.vol;
+  $("volS").addEventListener("input", (e) => { S.vol = parseFloat(e.target.value); save(); engine.setToneVolume(S.vol); });
+  async function toggleTone() {
+    hideMsg();
+    try {
+      if (engine.toneOn) { engine.stopTone(); }
+      else { await engine.unlock(16384); engine.setTone(toneFreq(), S.wave, S.vol); }
+    } catch (e) { showError(e); }
+    tracker.reset(); renderToneBtn(); renderStatus();
+  }
+  $("toneBtn").onclick = toggleTone;
+  $("startTone").onclick = toggleTone;
+
+  // ---------- mic ----------
+  function showMsg(html) { const m = $("msg"); m.innerHTML = html; m.classList.remove("hide"); }
+  function hideMsg() { $("msg").classList.add("hide"); }
+  let errored = false;
+  function showError(e) {
+    errored = true;
+    const n = (e && e.name) || "";
+    if (n === "NotAllowedError" || n === "SecurityError" || n === "PermissionDeniedError")
+      showMsg("<b>Microphone blocked.</b> Allow microphone access for this site (on iPhone: the <b>aA</b> menu, Website Settings, Microphone; or Settings, Safari, Microphone), then tap Start again. You can still use the test tone.");
+    else if (n === "NotFoundError" || n === "DevicesNotFoundError" || n === "OverconstrainedError")
+      showMsg("<b>No microphone found.</b> Plug one in or check your input device, then tap Start again. The test tone works without one.");
+    else if (n === "NotReadableError" || n === "TrackStartError" || n === "AbortError")
+      showMsg("<b>The microphone is busy.</b> Another app or tab may be using it. Close it and tap Start again.");
+    else if (n === "NoMediaDevices")
+      showMsg("<b>This page can't use the microphone here.</b> Open it over https in a current browser (Safari, Chrome, Edge, Firefox).");
+    else if (n === "NoWebAudio")
+      showMsg("<b>Web Audio isn't supported</b> in this browser. Try a current Safari or Chrome.");
+    else showMsg("<b>Couldn't start audio.</b> " + String((e && e.message) || e));
+  }
+  async function startMic() {
+    hideMsg(); errored = false; setStatus("busy", "Starting…");
+    try {
+      await engine.unlock(16384);   // inside the tap: unlocks iOS audio
+      await engine.startMic();
+      tracker.reset();
+    } catch (e) { showError(e); }
+    renderStatus();
+  }
+  function stopMic() { engine.stopMic(); tracker.reset(); renderStatus(); }
+  engine.onMicEnded = () => { showMsg("<b>The microphone was disconnected.</b> Tap Start to reconnect."); renderStatus(); };
+  $("startBtn").onclick = startMic;
+  $("status").onclick = () => { if (engine.micActive) stopMic(); else if (engine.toneOn) toggleTone(); else startMic(); };
+  function setStatus(cls, text) { const b = $("status"); b.className = "pill " + cls; setText("stText", text); }
+  function renderStatus() {
+    const run = engine.micActive || engine.toneOn;
+    $("startwrap").classList.toggle("hide", run);
+    if (engine.toneOn) setStatus("test", engine.micActive ? "Test tone · mic paused" : "Test tone");
+    else if (engine.micActive) setStatus("on", "Mic on · tap to stop");
+    else if (errored) setStatus("err", "Mic unavailable");
+    else setStatus("", "Mic off");
+    renderToneBtn();
+  }
+  document.addEventListener("pointerdown", () => { if (engine.ctx && engine.ctx.state !== "running" && (engine.micActive || engine.toneOn)) engine.ctx.resume().catch(() => {}); }, true);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && engine.ctx && engine.ctx.state !== "running") engine.ctx.resume().catch(() => {}); });
+
+  // ---------- readouts ----------
+  function renderOffsetNote() {
+    const p = preset(), el = $("offsetNote"); let h;
+    const trTxt = S.transpose ? " · " + transposeLabel(S.transpose) : "";
+    if (info && tracking.active && p.id !== "chromatic") {
+      const lbl = info.stringNumber ? "String " + info.stringNumber + " · " : "";
+      h = lbl + "target <b>" + info.targetHz.toFixed(2) + " Hz</b> · " + p.short + " offset <b>" + fmtOff(info.offset) + "</b>";
+    } else if (info && tracking.active) {
+      h = "Equal temperament · target <b>" + info.targetHz.toFixed(2) + " Hz</b>";
+    } else if (p.id === "chromatic") h = "Equal temperament · A4 = " + S.a4.toFixed(1) + " Hz" + trTxt;
+    else {
+      const names = Object.keys(p.offsets).map(Number).sort((a, b) => a - b).map((pc) => (p.flats ? NAMES_FLAT : NAMES_SHARP)[pc] + " <b>" + fmtOff(p.offsets[pc]) + "</b>");
+      h = names.length ? p.short + " offsets: " + names.join(" · ") + trTxt : p.name + " · equal temperament, offset <b>0.0¢</b>" + trTxt;
+    }
+    if (cache.off !== h) { cache.off = h; el.innerHTML = h; }
+  }
+  function updateReadout(now) {
+    const act = tracking.active && info;
+    wheel.classList.toggle("idle", !act);
+    wheel.classList.toggle("locked", !!(act && locked));
+    if (act) {
+      const c = info.cents;
+      setText("noteName", info.name); setText("noteOct", String(info.octave));
+      setText("cents", fmtC(c)); setText("hz", tracking.freq.toFixed(2) + " Hz");
+      setText("dir", locked ? "\u00a0" : c > 0 ? "Sharp ↻" : "Flat ↺");
+      if (locked && !cache.lockSaid) { cache.lockSaid = true; $("sr").textContent = "In tune: " + info.name + info.octave; }
+      if (!locked) cache.lockSaid = false;
+      const on = info.stringIndex == null ? -1 : info.stringIndex;
+      if (cache.strOn !== on) { cache.strOn = on; document.querySelectorAll("#strings .s").forEach((s) => s.classList.toggle("on", Number(s.dataset.i) === on)); }
+    } else {
+      setText("noteName", "–"); setText("noteOct", ""); setText("cents", "–"); setText("dir", "\u00a0");
+      setText("hz", engine.micActive || engine.toneOn ? "Listening…" : "\u00a0");
+      if (cache.strOn !== -1) { cache.strOn = -1; document.querySelectorAll("#strings .s.on").forEach((s) => s.classList.remove("on")); }
+    }
+    renderOffsetNote();
+    const rms = lastRms, db = rms > 0 ? 20 * Math.log10(rms) : -90;
+    $("lvl").style.width = clamp((db + 60) / 54, 0, 1) * 100 + "%";
+  }
+
+  // ---------- drawing ----------
+  function resize(force) {
+    const r = wheel.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 3);
+    const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+    if (force || cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    dpr = d; W = cv.width; H = cv.height;
+  }
+  function drawWheel(alpha, glow) {
+    const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 * 0.985;
+    g.clearRect(0, 0, W, H);
+    // bezel + ticks
+    g.lineWidth = Math.max(1, R * 0.006); g.strokeStyle = "#262a33"; g.beginPath(); g.arc(cx, cy, R * 0.985, 0, Math.PI * 2); g.stroke();
+    for (let i = 0; i < 60; i++) {
+      const a = i / 60 * Math.PI * 2 - Math.PI / 2, major = i % 5 === 0, r1 = R * (major ? 0.935 : 0.955), r2 = R * 0.975;
+      g.strokeStyle = major ? "#4a505c" : "#2b2f38"; g.lineWidth = Math.max(1, R * (major ? 0.007 : 0.004));
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); g.stroke();
+    }
+    // pointer at 12 o'clock
+    g.fillStyle = colors.acc; g.globalAlpha = 0.9; g.beginPath(); g.moveTo(cx, cy - R * 0.915); g.lineTo(cx - R * 0.03, cy - R * 0.965); g.lineTo(cx + R * 0.03, cy - R * 0.965); g.closePath(); g.fill(); g.globalAlpha = 1;
+    // rings
+    const t = R * 0.07, gap = R * 0.015, r0 = R * 0.56;
+    for (let i = 0; i < RINGS.length; i++) {
+      const ri = r0 + i * (t + gap), ro = ri + t, B = RINGS[i].bands, per = Math.PI * 2 / B, off = phases[i] * Math.PI / 180 - Math.PI / 2;
+      g.globalAlpha = alpha * (0.72 + 0.28 * (i / 3)); g.fillStyle = colors.acc;
+      if (glow) { g.shadowColor = colors.acc; g.shadowBlur = R * 0.05; }
+      g.beginPath();
+      for (let b = 0; b < B; b++) { const a0 = off + b * per, a1 = a0 + per * 0.5; g.moveTo(cx + Math.cos(a0) * ri, cy + Math.sin(a0) * ri); g.arc(cx, cy, ro, a0, a1); g.arc(cx, cy, ri, a1, a0, true); g.closePath(); }
+      g.fill(); g.shadowBlur = 0;
+    }
+    g.globalAlpha = 1;
+    // inner hole rim
+    g.strokeStyle = glow ? colors.acc : "#2a2e37"; g.lineWidth = Math.max(1.5, R * (glow ? 0.01 : 0.006));
+    if (glow) { g.shadowColor = colors.acc; g.shadowBlur = R * 0.06; }
+    g.beginPath(); g.arc(cx, cy, R * 0.51, 0, Math.PI * 2); g.stroke(); g.shadowBlur = 0;
+  }
+  function drawBar(alpha, glow) {
+    g.clearRect(0, 0, W, H);
+    const rowH = H * 0.058, gap = H * 0.016, ys = [H * 0.045, H * 0.045 + rowH + gap, H * 0.955 - 2 * rowH - gap, H * 0.955 - rowH];
+    const order = [3, 2, 1, 0];
+    for (let k = 0; k < 4; k++) {
+      const ri = order[k], B = RINGS[ri].bands, per = W / B * 1.0, off = phases[ri] / 360 * W, y = ys[k];
+      g.globalAlpha = 1; g.fillStyle = "#14171c"; g.fillRect(0, y, W, rowH);
+      g.globalAlpha = alpha * (0.72 + 0.28 * (ri / 3)); g.fillStyle = colors.acc;
+      if (glow) { g.shadowColor = colors.acc; g.shadowBlur = H * 0.03; }
+      g.save(); g.beginPath(); g.rect(0, y, W, rowH); g.clip();
+      for (let b = -1; b <= B; b++) g.fillRect(((off + b * per) % (W + per) + (W + per)) % (W + per) - per, y, per * 0.5, rowH);
+      g.restore(); g.shadowBlur = 0;
+    }
+    g.globalAlpha = 1;
+    // center reference line markers
+    g.fillStyle = colors.acc; const m = W * 0.012;
+    for (const y of [ys[1] + rowH + gap * 0.2, ys[2] - gap * 0.2 - m]) { g.beginPath(); g.moveTo(W / 2 - m, y); g.lineTo(W / 2 + m, y); g.lineTo(W / 2, y + (y < H / 2 ? m : -m) * 1.4); g.closePath(); g.fill(); }
+  }
+
+  // ---------- main loop ----------
+  function detectStep(now) {
+    if (!(engine.ctx && engine.ctx.state === "running" && (engine.micActive || engine.toneOn))) { tracking = { active: false }; info = null; lastRms = 0; return; }
+    if (!detector || detector.fs !== engine.ctx.sampleRate) detector = new PitchDetector(engine.ctx.sampleRate, { gate: GATES[S.sens] });
+    const buf = engine.read(); if (!buf) return;
+    const det = detector.detect(buf);
+    lastRms = detector.lastRms;
+    tracking = tracker.update(det, now);
+    if (tracking.active) {
+      info = analyzeFrequency(tracking.freq, cfg());
+      const ac = Math.abs(info.cents), same = lockCand && lockCand.midi === info.soundMidi;
+      if (!tracking.held) {
+        if (locked) { if (ac > 1.6 || !same) { locked = false; lockCand = null; } }
+        else if (ac <= 1.0) { if (!same) lockCand = { midi: info.soundMidi, t: now }; else if (now - lockCand.t >= 150) locked = true; }
+        else lockCand = null;
+      }
+    } else { info = null; locked = false; lockCand = null; }
+  }
+  function frame(ts) {
+    const dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016; lastT = ts;
+    if (ts - lastDetect >= 28) { lastDetect = ts; detectStep(ts); }
+    resize(false);
+    const act = tracking.active && info;
+    if (act && !tracking.held) advancePhases(phases, locked ? info.cents : info.cents, dt);
+    else if (act) advancePhases(phases, info.cents, dt);
+    const alpha = act ? (tracking.held ? 0.55 : 1) : 0.16;
+    (S.mode === "bar" ? drawBar : drawWheel)(alpha, !!(act && locked));
+    updateReadout(ts);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener("resize", () => resize(true));
+  // boot
+  applyTheme(); renderPresets(); renderStrings(); renderA4(); renderTranspose(); renderDetune(); layoutMode(); placeGate(); renderStatus();
+  if (!window.isSecureContext || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+    showMsg("<b>Microphone input isn't available here.</b> Open this page over https in a current browser. The test tone below still works.");
+  }
+  window.__tuner = { get state() { return { S, info, tracking, locked, phases: phases.slice(), micActive: engine.micActive, toneOn: engine.toneOn }; }, engine };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
