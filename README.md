@@ -20,7 +20,7 @@ Audio never leaves the device. The mic is opened raw (`echoCancellation`, `noise
 - Wheel display on `<canvas>` at 60 fps, or a linear strobe **Bar**. Themes: Classic Amber, Strobo Blue, Emerald, High-Contrast White.
 - Big note name and octave, cents to 0.1¢, frequency in Hz, target Hz and offset for the active tuning, and a string indicator for the preset.
 - Tunings: Chromatic (Equal), **GTR Sweetened**, Drop D, Half-Step Down (E♭), **DADGAD**, Open G, **Bass**.
-- Pitch detection: McLeod Pitch Method (FFT-based normalized square difference) with parabolic interpolation, then a Hann-windowed fundamental refinement. Range 38 Hz–1.7 kHz. RMS noise gate with three sensitivity settings, median + adaptive smoothing, and a 450 ms hold through dropouts.
+- Pitch detection: McLeod Pitch Method (FFT-based normalized square difference) with parabolic interpolation, harmonic-aware peak choice, and a Hann-windowed fundamental refinement. Range 38 Hz–1.7 kHz. RMS gate with three sensitivity settings that keeps following a note as it decays through a laptop or phone mic, median + adaptive smoothing, octave-jump hysteresis, and a hold that fades the last sharp/flat reading instead of blanking it.
 - Test signal: pure or guitar-like tone on any note E1–E6 with ±50¢ detune (quick −10 / −7 / 0 / +7 / +10¢), fed straight into the analyser.
 - Clear mic states: blocked, no microphone, busy, disconnected, unsupported.
 

@@ -1,7 +1,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const MINUS = "−";
-  const GATES = { low: 0.012, normal: 0.004, high: 0.0015 };
+  const meterPos = (db) => clamp((db - METER_FLOOR_DB) / (METER_CEIL_DB - METER_FLOOR_DB), 0, 1);
   const THEMES = ["amber", "blue", "emerald", "white"];
   const DEFAULTS = { preset: "chromatic", a4: 440, transpose: 0, theme: "amber", mode: "wheel", sens: "normal", wave: "pure", toneMidi: 40, detune: 10, vol: 0.25 };
   let S = Object.assign({}, DEFAULTS);
@@ -75,10 +75,10 @@
   $("trs").addEventListener("input", (e) => setTranspose(parseFloat(e.target.value))); $("trr").onclick = () => setTranspose(0);
   $("themes").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.theme = b.dataset.v; save(); applyTheme(); });
   seg("segMode", "mode", () => layoutMode());
-  seg("segSens", "sens", () => { if (detector) detector.gate = GATES[S.sens]; placeGate(); });
+  seg("segSens", "sens", () => { if (detector) detector.gate = GATES[S.sens] || GATES.normal; placeGate(); });
   seg("segWave", "wave", () => updateTone());
   function layoutMode() { wheel.classList.toggle("bar", S.mode === "bar"); resize(true); }
-  function placeGate() { const db = 20 * Math.log10(GATES[S.sens]); $("gateMark").style.left = clamp((db + 60) / 54, 0, 1) * 100 + "%"; }
+  function placeGate() { const db = 20 * Math.log10(GATES[S.sens] || GATES.normal); $("gateMark").style.left = meterPos(db) * 100 + "%"; }
 
   // ---------- test signal ----------
   const sel = $("toneNote");
@@ -167,13 +167,20 @@
   }
   function updateReadout(now) {
     const act = tracking.active && info;
+    const cue = act ? tuningCue(info.cents, locked) : null;
     wheel.classList.toggle("idle", !act);
     wheel.classList.toggle("locked", !!(act && locked));
+    wheel.classList.toggle("sharp", !!(cue && cue.kind === "sharp"));
+    wheel.classList.toggle("flat", !!(cue && cue.kind === "flat"));
+    wheel.classList.toggle("intune", !!(cue && cue.kind === "in"));
+    const fading = !!(act && tracking.held && tracking.fade < 0.98);
+    wheel.classList.toggle("holding", fading);
+    wheel.style.setProperty("--hold", fading ? String(tracking.fade) : "1");
     if (act) {
       const c = info.cents;
       setText("noteName", info.name); setText("noteOct", String(info.octave));
-      setText("cents", fmtC(c)); setText("hz", tracking.freq.toFixed(2) + " Hz");
-      setText("dir", locked ? "\u00a0" : c > 0 ? "Sharp ↻" : "Flat ↺");
+      setText("cents", cue.mark + fmtC(c)); setText("hz", tracking.freq.toFixed(2) + " Hz");
+      setText("dir", cue.text);
       if (locked && !cache.lockSaid) { cache.lockSaid = true; $("sr").textContent = "In tune: " + info.name + info.octave; }
       if (!locked) cache.lockSaid = false;
       const on = info.stringIndex == null ? -1 : info.stringIndex;
@@ -184,8 +191,8 @@
       if (cache.strOn !== -1) { cache.strOn = -1; document.querySelectorAll("#strings .s.on").forEach((s) => s.classList.remove("on")); }
     }
     renderOffsetNote();
-    const rms = lastRms, db = rms > 0 ? 20 * Math.log10(rms) : -90;
-    $("lvl").style.width = clamp((db + 60) / 54, 0, 1) * 100 + "%";
+    const rms = lastRms, db = rms > 0 ? 20 * Math.log10(rms) : METER_FLOOR_DB;
+    $("lvl").style.width = meterPos(db) * 100 + "%";
   }
 
   // ---------- drawing ----------
@@ -245,9 +252,9 @@
   // ---------- main loop ----------
   function detectStep(now) {
     if (!(engine.ctx && engine.ctx.state === "running" && (engine.micActive || engine.toneOn))) { tracking = { active: false }; info = null; lastRms = 0; return; }
-    if (!detector || detector.fs !== engine.ctx.sampleRate) detector = new PitchDetector(engine.ctx.sampleRate, { gate: GATES[S.sens] });
+    if (!detector || detector.fs !== engine.ctx.sampleRate) detector = new PitchDetector(engine.ctx.sampleRate, { gate: GATES[S.sens] || GATES.normal });
     const buf = engine.read(); if (!buf) return;
-    const det = detector.detect(buf);
+    const det = detector.detect(buf, tracker.hintFreq);
     lastRms = detector.lastRms;
     tracking = tracker.update(det, now);
     if (tracking.active) {
@@ -262,12 +269,13 @@
   }
   function frame(ts) {
     const dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016; lastT = ts;
-    if (ts - lastDetect >= 28) { lastDetect = ts; detectStep(ts); }
+    if (ts - lastDetect >= 20) { lastDetect = ts; detectStep(ts); }
     resize(false);
     const act = tracking.active && info;
-    if (act && !tracking.held) advancePhases(phases, locked ? info.cents : info.cents, dt);
-    else if (act) advancePhases(phases, info.cents, dt);
-    const alpha = act ? (tracking.held ? 0.55 : 1) : 0.16;
+    if (act) advancePhases(phases, info.cents, dt);
+    // Full brightness through a short gap. Only the later part of the hold fades,
+    // and it stays legible so sharp/flat can still be read as the note dies.
+    const alpha = act ? (tracking.fade == null ? 1 : Math.max(0.4, tracking.fade)) : 0.16;
     (S.mode === "bar" ? drawBar : drawWheel)(alpha, !!(act && locked));
     updateReadout(ts);
     requestAnimationFrame(frame);

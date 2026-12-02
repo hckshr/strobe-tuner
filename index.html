@@ -10,10 +10,10 @@
 <meta name="apple-mobile-web-app-title" content="Strobe Tuner">
 <title>Strobe Tuner</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%2308090b'/%3E%3Ccircle cx='50' cy='50' r='40' fill='none' stroke='%23ffb000' stroke-width='7' stroke-dasharray='12 8'/%3E%3Ccircle cx='50' cy='50' r='25' fill='none' stroke='%23ffb000' stroke-width='6' stroke-dasharray='8 6'/%3E%3C/svg%3E">
-<style>:root{--bg:#08090b;--card:#111317;--card2:#181b21;--line:#252932;--tx:#ecebe6;--mut:#8f929b;--acc:#ffb000;--acc2:#ffd470;--accdim:#4a3300;--warn:#ff6b5e;--ok:#6fd39b}
-body[data-theme=blue]{--acc:#3fa9ff;--acc2:#a5d5ff;--accdim:#0d2f4d}
-body[data-theme=emerald]{--acc:#2bf2a0;--acc2:#a4ffd6;--accdim:#0a4a30}
-body[data-theme=white]{--acc:#ffffff;--acc2:#ffffff;--accdim:#4a4a4a}
+<style>:root{--bg:#08090b;--card:#111317;--card2:#181b21;--line:#252932;--tx:#ecebe6;--mut:#8f929b;--acc:#ffb000;--acc2:#ffd470;--accdim:#4a3300;--flat:#4da3ff;--warn:#ff6b5e;--ok:#6fd39b}
+body[data-theme=blue]{--acc:#3fa9ff;--acc2:#a5d5ff;--accdim:#0d2f4d;--flat:#ffb000}
+body[data-theme=emerald]{--acc:#2bf2a0;--acc2:#a4ffd6;--accdim:#0a4a30;--flat:#4da3ff}
+body[data-theme=white]{--acc:#ffffff;--acc2:#ffffff;--accdim:#4a4a4a;--flat:#7ec8ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;-webkit-text-size-adjust:100%}
 body{padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 28px)}
@@ -36,14 +36,19 @@ button{cursor:pointer;touch-action:manipulation}
 .readout{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;font-variant-numeric:tabular-nums}
 .note{font-size:23cqw;font-weight:700;line-height:.9;letter-spacing:-.02em;color:var(--tx);transition:color .15s}
 .note sup{font-size:.28em;font-weight:600;vertical-align:top;position:relative;top:.1em;margin-left:.06em;color:var(--mut);letter-spacing:0}
-.cents{font-size:8.6cqw;font-weight:600;margin-top:1.6cqw;color:var(--acc);letter-spacing:-.01em}
+.cents{font-size:8.6cqw;font-weight:800;margin-top:1.2cqw;color:var(--acc);letter-spacing:-.01em;white-space:nowrap}
 .hz{font-size:3.8cqw;color:var(--mut);margin-top:1.2cqw;min-height:1.2em}
-.dir{font-size:3.1cqw;letter-spacing:.22em;text-transform:uppercase;color:var(--mut);margin-bottom:1.6cqw;min-height:1.2em;font-weight:600}
-.wheel.bar .note{font-size:20cqw}.wheel.bar .cents{font-size:7.5cqw}.wheel.bar .hz{font-size:3.6cqw}.wheel.bar .dir{font-size:3cqw}
-.wheel.idle .note{color:#3b3e46}.wheel.idle .cents{color:#3b3e46}
+.dir{font-size:4.6cqw;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:1.1cqw;min-height:1.15em;font-weight:800;white-space:nowrap}
+.wheel.bar .note{font-size:20cqw}.wheel.bar .cents{font-size:7.5cqw}.wheel.bar .hz{font-size:3.6cqw}.wheel.bar .dir{font-size:4cqw}
+.wheel.idle .note{color:#3b3e46}.wheel.idle .cents{color:#3b3e46}.wheel.idle .dir{color:#3b3e46}
+.wheel.sharp .dir,.wheel.sharp .cents{color:var(--acc);text-shadow:0 0 18px color-mix(in srgb, var(--acc) 65%, transparent)}
+.wheel.flat .dir,.wheel.flat .cents{color:var(--flat);text-shadow:0 0 18px color-mix(in srgb, var(--flat) 65%, transparent)}
+.wheel.intune .dir{color:var(--acc2)}
 .wheel.locked .note{color:var(--acc2);text-shadow:0 0 28px var(--acc)}
 .wheel.locked .cents{color:var(--acc2)}
 .wheel.locked .dir{color:var(--acc)}
+.wheel.holding .readout{opacity:var(--hold,1)}
+.wheel.holding.locked .lock{opacity:var(--hold,1)}
 .lock{position:absolute;left:50%;bottom:12%;transform:translateX(-50%) scale(.9);padding:1.6cqw 4.4cqw;border:2px solid var(--acc);color:var(--acc);border-radius:99px;font-size:3.4cqw;font-weight:700;letter-spacing:.22em;opacity:0;transition:opacity .15s,transform .15s;background:#0008;box-shadow:0 0 22px var(--accdim)}
 .wheel.bar .lock{bottom:auto;top:44%;left:auto;right:5%;transform:scale(.9)}
 .wheel.locked .lock{opacity:1;transform:translateX(-50%) scale(1)}
@@ -199,13 +204,24 @@ select{flex:1;height:46px;border-radius:12px;border:1px solid var(--line);backgr
     </div>
   </section>
 
-  <p class="foot">Audio never leaves your device. Pitch detection: McLeod Pitch Method with parabolic interpolation and a fundamental refinement, 38 Hz to 1.7 kHz. Sweetened offsets are in cents from equal temperament.</p>
+  <p class="foot">Audio never leaves your device. Pitch detection: McLeod Pitch Method with harmonic-aware tracking and a fundamental refinement, 38 Hz to 1.7 kHz. Sharp spins the strobe clockwise, flat spins it counter-clockwise. Sweetened offsets are in cents from equal temperament.</p>
 </main>
-<script>const APP_CONFIG = { name: "Strobe Tuner", version: "1.0.0" };
+<script>const APP_CONFIG = { name: "Strobe Tuner", version: "1.1.0" };
+
+// RMS gates (full scale = 1). Normal/Quiet sit well below a laptop or phone mic's
+// guitar tail; Loud only is the noisy-stage setting. The detector also opens a
+// deeper tail gate once a note is already locked — see PitchDetector.tailGain.
+const GATES = { low: 0.006, normal: 0.00035, high: 0.00012 };
+
+// Level meter domain, dBFS. Wide enough that a decaying tail is still on the scale.
+const METER_FLOOR_DB = -84;
+const METER_CEIL_DB = -6;
 
 ;
 // Pitch detection: McLeod Pitch Method (normalized square difference via FFT autocorrelation)
-// + parabolic peak interpolation + a sinusoidal refinement of the fundamental for sub-cent precision.
+// + parabolic peak interpolation + harmonic-aware peak choice + a Hann-windowed
+// fundamental refinement. Built for a plucked string: pick click, strong partials,
+// inharmonicity, and a long quiet tail through a mic.
 const FFT_PLANS = new Map();
 function fftPlan(n) {
   let p = FFT_PLANS.get(n);
@@ -239,9 +255,67 @@ function hann(n) {
   if (!w) { w = new Float64Array(n); for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)); HANN.set(n, w); }
   return w;
 }
+function rmsOf(x) {
+  const N = x.length;
+  if (!N) return 0;
+  let mean = 0;
+  for (let i = 0; i < N; i++) mean += x[i];
+  mean /= N;
+  let e = 0;
+  for (let i = 0; i < N; i++) { const v = x[i] - mean; e += v * v; }
+  return Math.sqrt(e / N);
+}
+function centsDiff(a, b) { return 1200 * Math.log2(a / b); }
+function sinePower(x, fs, f) {
+  const N = x.length, w = hann(N);
+  const om = 2 * Math.PI * f / fs, cr = Math.cos(om), ci = Math.sin(om);
+  let pr = 1, pi = 0, sr = 0, si = 0;
+  for (let n = 0; n < N; n++) {
+    const v = x[n] * w[n];
+    sr += v * pr; si -= v * pi;
+    const t = pr * cr - pi * ci; pi = pr * ci + pi * cr; pr = t;
+  }
+  return sr * sr + si * si;
+}
+// True when f is within `cents` of ref times 2, 3, 4, 1/2, 1/3 or 1/4.
+function harmonicOf(f, ref, cents = 55) {
+  if (!(f > 0) || !(ref > 0)) return false;
+  const ratio = f / ref;
+  for (const k of [2, 3, 4, 0.5, 1 / 3, 0.25]) {
+    if (Math.abs(1200 * Math.log2(ratio / k)) < cents) return true;
+  }
+  return false;
+}
+function interpPeak(nsdf, pk) {
+  const a = nsdf[pk - 1], b = nsdf[pk], c = nsdf[pk + 1];
+  const den = a - 2 * b + c;
+  let delta = den !== 0 ? 0.5 * (a - c) / den : 0;
+  if (delta > 0.5) delta = 0.5; else if (delta < -0.5) delta = -0.5;
+  const clarity = b - 0.25 * (a - c) * delta;
+  return { tau: pk + delta, clarity };
+}
+function choose(a, b, hint, preferB) {
+  if (!a) return b || null;
+  if (!b) return a;
+  if (hint > 0) {
+    const da = Math.abs(centsDiff(a.freq, hint)), db = Math.abs(centsDiff(b.freq, hint));
+    if (da < 40 && db > 90) return a;
+    if (db < 40 && da > 90) return b;
+  }
+  const close = Math.abs(centsDiff(a.freq, b.freq));
+  if (close < 8 && a.refined !== b.refined) return a.refined ? a : b;
+  // `a` is the more recent window. When it is already periodic, keep it: the longer
+  // window still contains the pick (or silence) and pulls the attack the wrong way.
+  // The longer window is used when the recent audio is too messy to trust.
+  if (a.clarity + 0.03 >= b.clarity) return a;
+  if (preferB) return b;
+  return b.clarity > a.clarity ? b : a;
+}
 
 // Refine the fundamental: maximise the Hann-windowed DFT power in +/-0.8% around f0 (golden-section search).
-// Returns null when the fundamental is too weak/ambiguous, so the caller keeps the MPM estimate.
+// Returns null when there is no distinct peak, so the caller keeps the MPM estimate.
+// A fundamental that is only a few percent of the energy is left to MPM: refining it
+// fits leakage from the stronger partials and walks the pitch off by a cent or two.
 function refineSinusoid(x, fs, f0) {
   const N = x.length, w = hann(N);
   let wsum = 0, msw = 0;
@@ -257,7 +331,8 @@ function refineSinusoid(x, fs, f0) {
     }
     return sr * sr + si * si;
   };
-  let lo = f0 * 0.992, hi = f0 * 1.008;
+  const boundLo = f0 * 0.992, boundHi = f0 * 1.008;
+  let lo = boundLo, hi = boundHi;
   const g = 0.6180339887498949;
   let c = hi - g * (hi - lo), d = lo + g * (hi - lo), pc = power(c), pd = power(d);
   for (let it = 0; it < 20; it++) {
@@ -266,8 +341,14 @@ function refineSinusoid(x, fs, f0) {
   }
   const f = (lo + hi) / 2;
   if (f < f0 * 0.9925 || f > f0 * 1.0075) return null; // pinned to the edge: no real peak
-  const a = 2 * Math.sqrt(power(f)) / wsum;
+  const mid = power(f);
+  const edge = Math.max(power(boundLo), power(boundHi));
+  // A low guitar fundamental is only a fraction of a bin wide inside this window, so the
+  // peak is real but shallow. A slope that runs into the search edge is rejected above.
+  if (!(mid >= edge * 1.004)) return null;
+  const a = 2 * Math.sqrt(mid) / wsum;
   const ratio = (a * a / 2) / (msw || 1e-30);
+  // Below this, the lobe is leakage from a stronger partial and the search walks off the pitch.
   if (!(ratio >= 0.05)) return null;
   return { freq: f, ratio };
 }
@@ -276,8 +357,10 @@ class PitchDetector {
     this.fs = sampleRate;
     this.minFreq = opts.minFreq || 38;
     this.maxFreq = opts.maxFreq || 1700;
-    this.gate = opts.gate == null ? 0.004 : opts.gate;     // RMS noise gate (full scale = 1.0)
-    this.clarityMin = opts.clarityMin || 0.8;
+    // Normal sensitivity. A locked note is followed down to gate * tailGain (see detect).
+    this.gate = opts.gate == null ? 0.00035 : opts.gate;
+    this.tailGain = opts.tailGain == null ? 0.28 : opts.tailGain;
+    this.clarityMin = opts.clarityMin == null ? 0.58 : opts.clarityMin;
     this.k = opts.k || 0.92;                                 // MPM peak-choice constant
     this.refine = opts.refine !== false;
     this.n1 = 2 ** Math.ceil(Math.log2(sampleRate * 0.07));  // 4096 at 44.1/48 kHz
@@ -285,23 +368,39 @@ class PitchDetector {
     this.bufferSize = this.n2;
     this.lastRms = 0;
   }
-  detect(buf) {
-    if (buf.length < this.n1) return null;
-    let r = this._run(buf.subarray(buf.length - this.n1));
-    if (buf.length >= this.n2 && (!r || r.freq < 95)) {
-      const r2 = this._run(buf.subarray(buf.length - this.n2));
-      if (r2) r = r2;
+  // hintFreq: smoothed pitch already on screen. Used only to reject an octave-class glitch
+  // back toward that pitch when the fundamental partial is actually present.
+  detect(buf, hintFreq = 0) {
+    if (!buf || buf.length < this.n1) return null;
+    const hint = hintFreq > 0 && Number.isFinite(hintFreq) ? hintFreq : 0;
+    const gate = hint ? this.gate * this.tailGain : this.gate;
+    const short = buf.subarray(buf.length - this.n1);
+    this.lastRms = rmsOf(short);
+    let r = this.lastRms >= gate ? this._run(short, hint, gate) : null;
+    // The newest half of the window skips a pick click sitting in the older half.
+    // Only trust it once it covers at least four periods.
+    if (this.n1 >= 2048 && (!r || r.clarity < 0.9)) {
+      const half = short.subarray(this.n1 >> 1);
+      const minF = this.fs * 4 / half.length;
+      if (rmsOf(half) >= gate) {
+        const rh = this._run(half, hint, gate);
+        if (rh && rh.freq >= minF) r = choose(r, rh, hint, false);
+      }
+    }
+    if (buf.length >= this.n2 && (!r || r.freq < 100 || (hint > 0 && hint < 100))) {
+      const long = buf.subarray(buf.length - this.n2);
+      const rl = rmsOf(long) >= gate ? this._run(long, hint, gate) : null;
+      r = choose(r, rl, hint, true);
     }
     return r;
   }
-  _run(x) {
+  _run(x, hint, gate) {
     const N = x.length, fs = this.fs;
     let mean = 0; for (let i = 0; i < N; i++) mean += x[i]; mean /= N;
     const xs = new Float64Array(N); let e = 0;
     for (let i = 0; i < N; i++) { const v = x[i] - mean; xs[i] = v; e += v * v; }
     const rms = Math.sqrt(e / N);
-    this.lastRms = rms;
-    if (!(rms >= this.gate)) return null;
+    if (!(rms >= gate)) return null;
     const M = 2 * N, plan = fftPlan(M), re = plan.re, im = plan.im;
     re.fill(0); im.fill(0); re.set(xs);
     fftInPlace(re, im, plan, false);
@@ -332,53 +431,185 @@ class PitchDetector {
     const thr = this.k * hi;
     let pk = peaks[0];
     for (const p of peaks) if (nsdf[p] >= thr) { pk = p; break; }
-    const a = nsdf[pk - 1], b = nsdf[pk], c = nsdf[pk + 1];
-    const den = a - 2 * b + c;
-    const delta = den !== 0 ? 0.5 * (a - c) / den : 0;
-    const clarity = b - 0.25 * (a - c) * delta;
-    if (clarity < this.clarityMin) return null;
-    let freq = fs / (pk + delta), refined = false;
+    let best = interpPeak(nsdf, pk);
+    const chosenIsMax = nsdf[pk] >= hi - 1e-9;
+    best = this._preferFundamental(xs, nsdf, peaks, best, hint, chosenIsMax);
+    const clarity = best.clarity;
+    if (!(clarity >= this.clarityMin)) return null;
+    // Quiet frames must be obviously periodic. A loud attack can be messier and still usable.
+    if (clarity < 0.8 && rms < this.gate * 8) return null;
+    let freq = fs / best.tau, refined = false;
     if (this.refine) {
-      const r = refineSinusoid(xs, fs, freq);
-      if (r) { freq = r.freq; refined = true; }
+      const rr = refineSinusoid(xs, fs, freq);
+      if (rr) { freq = rr.freq; refined = true; }
     }
-    return { freq, clarity: Math.min(1, clarity), rms, refined };
+    if (!(freq > 0) || !Number.isFinite(freq)) return null;
+    return { freq, clarity: Math.min(1, Math.max(0, clarity)), rms, refined };
+  }
+  // Step from a harmonic partial back to the fundamental when that partial is really there.
+  // A later NSDF lobe alone is not evidence: every periodic tone has one at twice the period.
+  _preferFundamental(xs, nsdf, peaks, best, hint, chosenIsMax) {
+    const fs = this.fs;
+    let cur = best;
+    const freqOf = (peak) => fs / peak.tau;
+    if (hint > 0 && harmonicOf(freqOf(cur), hint)) {
+      let alt = null;
+      for (const p of peaks) {
+        const ip = interpPeak(nsdf, p);
+        if (ip.clarity < 0.55) continue;
+        if (Math.abs(centsDiff(freqOf(ip), hint)) > 45) continue;
+        if (!alt || ip.clarity > alt.clarity) alt = ip;
+      }
+      if (alt) {
+        const pAlt = sinePower(xs, fs, freqOf(alt));
+        const pCur = sinePower(xs, fs, freqOf(cur));
+        if (pAlt > pCur * 0.1) return alt;
+      }
+    }
+    // No locked note yet: only reconsider when MPM's first-above-threshold peak is not the
+    // strongest lobe (the usual octave-up mistake when a partial clears k * the fundamental).
+    if (hint > 0 || chosenIsMax) return cur;
+    let f = freqOf(cur);
+    for (let div = 2; div <= 3; div++) {
+      const sub = f / div;
+      if (sub < this.minFreq) break;
+      const target = fs / sub;
+      let alt = null;
+      for (const p of peaks) {
+        if (Math.abs(p - target) > target * 0.08) continue;
+        const ip = interpPeak(nsdf, p);
+        if (ip.clarity < 0.6) continue;
+        if (!alt || ip.clarity > alt.clarity) alt = ip;
+      }
+      if (!alt) break;
+      const pSub = sinePower(xs, fs, freqOf(alt));
+      const pCur = sinePower(xs, fs, f);
+      if (!(pSub > pCur * 0.08)) break;
+      cur = alt;
+      f = freqOf(alt);
+    }
+    return cur;
   }
 }
 
 ;
-// Smooths raw detections: median + adaptive EMA in the log-frequency domain, short hold after dropouts,
-// instant re-lock on a new note.
+// Smooths raw detections: median + adaptive EMA in the log-frequency domain.
+// A new, clearly different note re-locks immediately. An octave/harmonic glitch,
+// or one low-clarity outlier, does not. After the signal is gone the last pitch
+// stays up at full strength, then fades, instead of blanking.
+function median(a) {
+  const s = a.slice().sort((x, y) => x - y);
+  return s[s.length >> 1];
+}
+function isHarmonic(f, ref) {
+  if (!(f > 0) || !(ref > 0)) return false;
+  const ratio = f / ref;
+  for (const k of [2, 3, 4, 0.5, 1 / 3, 0.25]) {
+    if (Math.abs(1200 * Math.log2(ratio / k)) < 55) return true;
+  }
+  return false;
+}
 class Tracker {
   constructor(opts = {}) {
-    this.holdMs = opts.holdMs == null ? 450 : opts.holdMs;
-    this.clarityMin = opts.clarityMin || 0.85;
+    this.holdMs = opts.holdMs == null ? 2000 : opts.holdMs;
+    this.solidMs = opts.solidMs == null ? 650 : opts.solidMs;
+    this.clarityMin = opts.clarityMin == null ? 0.74 : opts.clarityMin;
+    this.continueMin = opts.continueMin == null ? 0.6 : opts.continueMin;
     this.reset();
   }
-  reset() { this.hist = []; this.s = null; this.lastSeen = -1e9; this.since = null; }
+  reset() {
+    this.hist = [];
+    this.s = null;
+    this.lastSeen = -1e9;
+    this.since = null;
+    this.arm = null;
+    this.pending = null;
+  }
+  // Pitch the detector should prefer, including during the hold/fade. 0 when idle.
+  get hintFreq() { return this.s === null ? 0 : 2 ** this.s; }
+  _live() { return { active: true, held: false, fade: 1, freq: 2 ** this.s, since: this.since }; }
+  _idle() { return { active: false, held: false, fade: 0, freq: 0, since: null }; }
+  _hold(nowMs) {
+    if (this.s === null) return this._idle();
+    const age = nowMs - this.lastSeen;
+    const total = this.holdMs;
+    if (!(age < total)) { this.reset(); return this._idle(); }
+    const solid = Math.min(this.solidMs, total);
+    let fade = 1;
+    if (age > solid && total > solid) fade = 1 - 0.6 * ((age - solid) / (total - solid));
+    return { active: true, held: true, fade, freq: 2 ** this.s, since: this.since };
+  }
   // det: {freq, clarity} | null ; nowMs: timestamp
   update(det, nowMs) {
-    if (det && det.freq > 0 && det.clarity >= this.clarityMin) {
-      const lf = Math.log2(det.freq);
-      if (this.s !== null && Math.abs(1200 * (lf - this.s)) > 60) { this.hist = []; this.s = null; }
-      this.hist.push(lf); if (this.hist.length > 5) this.hist.shift();
-      const sorted = this.hist.slice().sort((a, b) => a - b);
-      const med = sorted[sorted.length >> 1];
-      if (this.s === null) { this.s = lf; this.since = nowMs; }
-      else if (this.hist.length < 5) this.s = med; // settle on the median first, so one ragged onset window can't anchor the reading
+    const freq = det && det.freq > 0 && Number.isFinite(det.freq) ? det.freq : 0;
+    const clarity = freq ? det.clarity || 0 : 0;
+    if (!freq) { this.arm = null; return this._hold(nowMs); }
+    const lf = Math.log2(freq);
+
+    if (this.s === null) {
+      if (clarity < this.clarityMin) { this.arm = null; return this._idle(); }
+      const agree = this.arm && Math.abs(1200 * (lf - this.arm.lf)) <= 25;
+      if (clarity >= 0.93 || (agree && this.arm.n >= 1)) {
+        const blend = agree && Math.abs(1200 * (lf - this.arm.lf)) <= 6;
+        this.hist = blend ? [this.arm.lf, lf] : [lf];
+        this.s = blend ? (this.arm.lf + lf) / 2 : lf;
+        this.since = nowMs;
+        this.lastSeen = nowMs;
+        this.arm = null;
+        this.pending = null;
+        return this._live();
+      }
+      this.arm = { lf, n: agree ? this.arm.n + 1 : 1 };
+      return this._idle();
+    }
+
+    const delta = 1200 * (lf - this.s);
+    const ad = Math.abs(delta);
+    if (ad <= 65) {
+      this.pending = null;
+      if (clarity < this.continueMin) return this._hold(nowMs);
+      const rms = det.rms > 0 ? det.rms : 0;
+      if (this.hist.length >= 5) {
+        const medNow = median(this.hist);
+        const off = Math.abs(1200 * (lf - medNow));
+        // Near the noise floor the estimate wanders by several cents. Keep the last
+        // stable pitch on screen (and keep it "live") instead of letting the tail walk.
+        if (rms > 0 && rms < 0.0012 && off < 30) { this.lastSeen = nowMs; return this._live(); }
+        if (clarity < 0.88 && off > 15) { this.lastSeen = nowMs; return this._live(); }
+      }
+      if (clarity < this.clarityMin && ad > 8) return this._hold(nowMs);
+      this.hist.push(lf);
+      if (this.hist.length > 5) this.hist.shift();
+      const med = median(this.hist);
+      if (this.hist.length < 5) this.s = med;
       else {
         const dc = Math.abs(1200 * (med - this.s));
-        const alpha = dc < 2 ? 0.12 : dc < 8 ? 0.22 : 0.45;
+        // Sub-cent noise stays put. A real correction of a few cents still moves on this frame.
+        const alpha = dc < 0.8 ? 0.1 : dc < 2.5 ? 0.28 : dc < 8 ? 0.55 : 0.75;
         this.s += alpha * (med - this.s);
       }
       this.lastSeen = nowMs;
-      return { active: true, held: false, freq: 2 ** this.s, since: this.since };
+      return this._live();
     }
-    if (this.s !== null && nowMs - this.lastSeen < this.holdMs) {
-      return { active: true, held: true, freq: 2 ** this.s, since: this.since };
+
+    // A different note. A clean jump re-locks on this frame. A harmonic-sized jump
+    // (the typical octave miss on a decaying pluck) has to repeat before it wins.
+    const harm = isHarmonic(freq, 2 ** this.s);
+    const instant = clarity >= 0.93 && !harm;
+    const near = this.pending && Math.abs(1200 * Math.log2(freq / this.pending.freq)) < 40;
+    if (near) this.pending.n += 1;
+    else this.pending = { freq, n: 1 };
+    const need = harm ? 3 : 2;
+    if (instant || this.pending.n >= need) {
+      this.hist = [lf];
+      this.s = lf;
+      this.since = nowMs;
+      this.lastSeen = nowMs;
+      this.pending = null;
+      this.arm = null;
+      return this._live();
     }
-    this.reset();
-    return { active: false, held: false, freq: 0, since: null };
+    return this._hold(nowMs);
   }
 }
 
@@ -486,6 +717,14 @@ function advancePhases(phases, cents, dt) {
   return phases;
 }
 
+// Glance cue. The wheel direction is the fine read; this is the split-second one.
+// kind "sharp" rotates clockwise, "flat" counter-clockwise, "in" is standing still.
+function tuningCue(cents, locked) {
+  if (locked || !(Math.abs(cents) >= 0.15)) return { kind: "in", text: "IN TUNE", mark: "" };
+  if (cents > 0) return { kind: "sharp", text: "▲ SHARP", mark: "▲ " };
+  return { kind: "flat", text: "▼ FLAT", mark: "▼ " };
+}
+
 ;
 // Web Audio engine: microphone (raw, no processing), optional internal test-tone generator, one analyser.
 class TunerEngine {
@@ -580,7 +819,7 @@ class TunerEngine {
 (function () {
   const $ = (id) => document.getElementById(id);
   const MINUS = "−";
-  const GATES = { low: 0.012, normal: 0.004, high: 0.0015 };
+  const meterPos = (db) => clamp((db - METER_FLOOR_DB) / (METER_CEIL_DB - METER_FLOOR_DB), 0, 1);
   const THEMES = ["amber", "blue", "emerald", "white"];
   const DEFAULTS = { preset: "chromatic", a4: 440, transpose: 0, theme: "amber", mode: "wheel", sens: "normal", wave: "pure", toneMidi: 40, detune: 10, vol: 0.25 };
   let S = Object.assign({}, DEFAULTS);
@@ -654,10 +893,10 @@ class TunerEngine {
   $("trs").addEventListener("input", (e) => setTranspose(parseFloat(e.target.value))); $("trr").onclick = () => setTranspose(0);
   $("themes").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.theme = b.dataset.v; save(); applyTheme(); });
   seg("segMode", "mode", () => layoutMode());
-  seg("segSens", "sens", () => { if (detector) detector.gate = GATES[S.sens]; placeGate(); });
+  seg("segSens", "sens", () => { if (detector) detector.gate = GATES[S.sens] || GATES.normal; placeGate(); });
   seg("segWave", "wave", () => updateTone());
   function layoutMode() { wheel.classList.toggle("bar", S.mode === "bar"); resize(true); }
-  function placeGate() { const db = 20 * Math.log10(GATES[S.sens]); $("gateMark").style.left = clamp((db + 60) / 54, 0, 1) * 100 + "%"; }
+  function placeGate() { const db = 20 * Math.log10(GATES[S.sens] || GATES.normal); $("gateMark").style.left = meterPos(db) * 100 + "%"; }
 
   // ---------- test signal ----------
   const sel = $("toneNote");
@@ -746,13 +985,20 @@ class TunerEngine {
   }
   function updateReadout(now) {
     const act = tracking.active && info;
+    const cue = act ? tuningCue(info.cents, locked) : null;
     wheel.classList.toggle("idle", !act);
     wheel.classList.toggle("locked", !!(act && locked));
+    wheel.classList.toggle("sharp", !!(cue && cue.kind === "sharp"));
+    wheel.classList.toggle("flat", !!(cue && cue.kind === "flat"));
+    wheel.classList.toggle("intune", !!(cue && cue.kind === "in"));
+    const fading = !!(act && tracking.held && tracking.fade < 0.98);
+    wheel.classList.toggle("holding", fading);
+    wheel.style.setProperty("--hold", fading ? String(tracking.fade) : "1");
     if (act) {
       const c = info.cents;
       setText("noteName", info.name); setText("noteOct", String(info.octave));
-      setText("cents", fmtC(c)); setText("hz", tracking.freq.toFixed(2) + " Hz");
-      setText("dir", locked ? "\u00a0" : c > 0 ? "Sharp ↻" : "Flat ↺");
+      setText("cents", cue.mark + fmtC(c)); setText("hz", tracking.freq.toFixed(2) + " Hz");
+      setText("dir", cue.text);
       if (locked && !cache.lockSaid) { cache.lockSaid = true; $("sr").textContent = "In tune: " + info.name + info.octave; }
       if (!locked) cache.lockSaid = false;
       const on = info.stringIndex == null ? -1 : info.stringIndex;
@@ -763,8 +1009,8 @@ class TunerEngine {
       if (cache.strOn !== -1) { cache.strOn = -1; document.querySelectorAll("#strings .s.on").forEach((s) => s.classList.remove("on")); }
     }
     renderOffsetNote();
-    const rms = lastRms, db = rms > 0 ? 20 * Math.log10(rms) : -90;
-    $("lvl").style.width = clamp((db + 60) / 54, 0, 1) * 100 + "%";
+    const rms = lastRms, db = rms > 0 ? 20 * Math.log10(rms) : METER_FLOOR_DB;
+    $("lvl").style.width = meterPos(db) * 100 + "%";
   }
 
   // ---------- drawing ----------
@@ -824,9 +1070,9 @@ class TunerEngine {
   // ---------- main loop ----------
   function detectStep(now) {
     if (!(engine.ctx && engine.ctx.state === "running" && (engine.micActive || engine.toneOn))) { tracking = { active: false }; info = null; lastRms = 0; return; }
-    if (!detector || detector.fs !== engine.ctx.sampleRate) detector = new PitchDetector(engine.ctx.sampleRate, { gate: GATES[S.sens] });
+    if (!detector || detector.fs !== engine.ctx.sampleRate) detector = new PitchDetector(engine.ctx.sampleRate, { gate: GATES[S.sens] || GATES.normal });
     const buf = engine.read(); if (!buf) return;
-    const det = detector.detect(buf);
+    const det = detector.detect(buf, tracker.hintFreq);
     lastRms = detector.lastRms;
     tracking = tracker.update(det, now);
     if (tracking.active) {
@@ -841,12 +1087,13 @@ class TunerEngine {
   }
   function frame(ts) {
     const dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016; lastT = ts;
-    if (ts - lastDetect >= 28) { lastDetect = ts; detectStep(ts); }
+    if (ts - lastDetect >= 20) { lastDetect = ts; detectStep(ts); }
     resize(false);
     const act = tracking.active && info;
-    if (act && !tracking.held) advancePhases(phases, locked ? info.cents : info.cents, dt);
-    else if (act) advancePhases(phases, info.cents, dt);
-    const alpha = act ? (tracking.held ? 0.55 : 1) : 0.16;
+    if (act) advancePhases(phases, info.cents, dt);
+    // Full brightness through a short gap. Only the later part of the hold fades,
+    // and it stays legible so sharp/flat can still be read as the note dies.
+    const alpha = act ? (tracking.fade == null ? 1 : Math.max(0.4, tracking.fade)) : 0.16;
     (S.mode === "bar" ? drawBar : drawWheel)(alpha, !!(act && locked));
     updateReadout(ts);
     requestAnimationFrame(frame);

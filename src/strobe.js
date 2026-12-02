@@ -21,3 +21,11 @@ export function advancePhases(phases, cents, dt) {
   }
   return phases;
 }
+
+// Glance cue. The wheel direction is the fine read; this is the split-second one.
+// kind "sharp" rotates clockwise, "flat" counter-clockwise, "in" is standing still.
+export function tuningCue(cents, locked) {
+  if (locked || !(Math.abs(cents) >= 0.15)) return { kind: "in", text: "IN TUNE", mark: "" };
+  if (cents > 0) return { kind: "sharp", text: "▲ SHARP", mark: "▲ " };
+  return { kind: "flat", text: "▼ FLAT", mark: "▼ " };
+}
