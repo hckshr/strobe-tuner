@@ -35,3 +35,38 @@ test("holds through a brief dropout, then releases", () => {
 test("low-clarity detections are ignored", () => {
   const t = new Tracker(); const r = t.update({ freq: 110, clarity: 0.5 }, 0); assert.equal(r.active, false);
 });
+test("once locked, a softer but still periodic frame keeps the note live", () => {
+  const t = new Tracker(); let now = 0;
+  for (let i = 0; i < 8; i++) t.update({ freq: 110, clarity: 0.97 }, now += 30);
+  const r = t.update({ freq: 110.15, clarity: 0.62 }, now += 30);
+  assert.equal(r.active, true); assert.equal(r.held, false);
+  assert.ok(Math.abs(cents(r.freq, 110)) < 3);
+});
+test("one octave glitch does not steal the note; three consistent frames do", () => {
+  const t = new Tracker(); let now = 0;
+  for (let i = 0; i < 10; i++) t.update({ freq: 110, clarity: 0.97 }, now += 30);
+  let r = t.update({ freq: 220, clarity: 0.96 }, now += 30);
+  assert.equal(r.held, true); assert.ok(Math.abs(cents(r.freq, 110)) < 5);
+  r = t.update({ freq: 220, clarity: 0.96 }, now += 30);
+  assert.ok(Math.abs(cents(r.freq, 110)) < 5);
+  r = t.update({ freq: 220.2, clarity: 0.96 }, now += 30);
+  assert.equal(r.held, false); assert.ok(Math.abs(cents(r.freq, 220.2)) < 1);
+});
+test("a single low-clarity jump to a different note is ignored", () => {
+  const t = new Tracker(); let now = 0;
+  for (let i = 0; i < 8; i++) t.update({ freq: 110, clarity: 0.97 }, now += 30);
+  const r = t.update({ freq: 146.83, clarity: 0.78 }, now += 30);
+  assert.ok(r.active); assert.ok(Math.abs(cents(r.freq, 110)) < 5);
+});
+test("fades the last note instead of blanking, then releases", () => {
+  const t = new Tracker(); let now = 0;
+  for (let i = 0; i < 8; i++) t.update({ freq: 110, clarity: 0.97 }, now += 30);
+  let r = t.update(null, now += 200);
+  assert.equal(r.active, true); assert.equal(r.held, true); assert.equal(r.fade, 1);
+  assert.ok(Math.abs(r.freq - 110) < 1e-6);
+  r = t.update(null, now += 800);
+  assert.equal(r.active, true); assert.ok(r.fade < 0.95 && r.fade > 0.5, "fade " + r.fade);
+  assert.ok(Math.abs(r.freq - 110) < 1e-6);
+  r = t.update(null, now += 1500);
+  assert.equal(r.active, false); assert.equal(r.fade, 0);
+});

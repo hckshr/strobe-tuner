@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PitchDetector } from "../src/pitch.js";
+import { GATES } from "../src/config.js";
 import { synth, hzFor, centsErr } from "./gen.js";
 
 const BASES = { E2: 82.4069, A2: 110, A4: 440 };
@@ -68,12 +69,47 @@ test("noisy input (SNR ~20 dB) stays within 1¢", () => {
   }
 });
 
-test("noise gate: silence and quiet hiss return null; white noise at loud level is rejected by clarity", () => {
+test("noise gate: silence and sub-gate tone return null; white noise at loud level is rejected by clarity", () => {
   const sr = 48000, det = new PitchDetector(sr);
+  assert.equal(det.gate, GATES.normal);
   assert.equal(det.detect(new Float32Array(det.bufferSize)), null);
-  assert.equal(det.detect(synth(440, sr, 0.5, { amp: 0.0004 }).subarray(0, det.bufferSize)), null);
+  assert.equal(det.detect(synth(440, sr, 0.5, { amp: 0.00004 }).subarray(0, det.bufferSize)), null);
   const hiss = synth(1, sr, 0.5, { amp: 0, noise: 0.2 }).subarray(0, det.bufferSize);
   assert.equal(det.detect(hiss), null);
+});
+
+test("a quiet sine below the old −48 dB gate is still detected", () => {
+  const sr = 48000, det = new PitchDetector(sr);
+  // amp 0.002 → RMS ≈ 0.0014 (−57 dB), under the previous 0.004 gate and over the new one.
+  const buf = synth(440, sr, 0.5, { amp: 0.002 });
+  const r = det.detect(buf.subarray(buf.length - det.bufferSize));
+  assert.ok(r, "quiet sine was gated off");
+  const err = centsErr(r.freq, 440);
+  console.log(`  quiet 440 Hz: error ${err.toFixed(3)}¢, rms ${r.rms.toFixed(5)}`);
+  assert.ok(Math.abs(err) < 0.2);
+  assert.ok(det.lastRms < 0.004);
+});
+
+test("a locked-note hint follows a tail below the open gate", () => {
+  const sr = 48000, det = new PitchDetector(sr), f = 329.628;
+  const buf = synth(f, sr, 0.5, { amp: 0.00022 });
+  const slice = buf.subarray(buf.length - det.bufferSize);
+  assert.equal(det.detect(slice), null, "open gate should miss this tail");
+  const r = det.detect(slice, f);
+  assert.ok(r, "tail gate should keep the note");
+  const err = centsErr(r.freq, f);
+  console.log(`  hinted tail: error ${err.toFixed(3)}¢, rms ${det.lastRms.toFixed(5)}`);
+  assert.ok(Math.abs(err) < 0.5);
+});
+
+test("weak fundamental stays on the fundamental instead of a stronger partial", () => {
+  const sr = 48000, f = 82.4069, det = new PitchDetector(sr);
+  const buf = synth(f, sr, 0.6, { harmonics: [0.22, 1, 0.75, 0.4, 0.25], amp: 0.4 });
+  const r = det.detect(buf.subarray(buf.length - det.bufferSize));
+  assert.ok(r);
+  const err = centsErr(r.freq, f);
+  console.log(`  weak fundamental: ${r.freq.toFixed(3)} Hz, error ${err.toFixed(3)}¢, refined ${r.refined}`);
+  assert.ok(Math.abs(err) < 0.5, `error ${err}¢`);
 });
 
 test("accuracy summary", () => {
